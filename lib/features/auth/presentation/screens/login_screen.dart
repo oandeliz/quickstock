@@ -56,6 +56,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         Navigator.of(context).pop();
       } else if (result.nextStep.signInStep ==
           AuthSignInStep.confirmSignInWithNewPassword) {
+        setState(() => _isLoading = false);
         await _showNewPasswordDialog();
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -317,7 +318,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               return 'Please enter your email';
                             }
                             final emailRegex =
-                                RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
+                                RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,}$');
                             if (!emailRegex.hasMatch(value.trim())) {
                               return 'Please enter a valid email address';
                             }

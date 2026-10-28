@@ -17,6 +17,10 @@ class AuthRepository {
     }
   }
 
+  UserRole resolveRoleFromGroups(Iterable<String> groups) {
+    return UserRole.fromCognitoGroups(groups);
+  }
+
   Future<UserRole> getCurrentUserRole() async {
     try {
       if (!Amplify.isConfigured) return UserRole.guest;
@@ -37,24 +41,7 @@ class AuthRepository {
           groups = [rawGroups];
         }
 
-        for (final group in groups) {
-          final normalized = group.trim().toLowerCase();
-          if (normalized == 'admins' || normalized == 'admin') {
-            return UserRole.admin;
-          }
-          if (normalized == 'managers' || normalized == 'manager') {
-            return UserRole.manager;
-          }
-          if (normalized == 'workers' || normalized == 'worker') {
-            return UserRole.worker;
-          }
-          if (normalized == 'drivers' || normalized == 'driver') {
-            return UserRole.driver;
-          }
-          if (normalized == 'customers' || normalized == 'customer') {
-            return UserRole.customer;
-          }
-        }
+        return resolveRoleFromGroups(groups);
       }
 
       return UserRole.customer;
@@ -67,6 +54,30 @@ class AuthRepository {
     return await Amplify.Auth.signIn(
       username: email,
       password: password,
+    );
+  }
+
+  Future<SignUpResult> signUp({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    if (!Amplify.isConfigured) {
+      return const SignUpResult(
+        isSignUpComplete: false,
+        nextStep: AuthNextSignUpStep(
+          signUpStep: AuthSignUpStep.confirmSignUp,
+        ),
+      );
+    }
+    return await Amplify.Auth.signUp(
+      username: email,
+      password: password,
+      options: SignUpOptions(
+        userAttributes: {
+          AuthUserAttributeKey.name: name,
+        },
+      ),
     );
   }
 

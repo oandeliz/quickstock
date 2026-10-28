@@ -150,7 +150,8 @@ class _AuthGatekeeperState extends ConsumerState<AuthGatekeeper> {
           UserRole.driver => const DriverDashboardScreen(),
           UserRole.worker => const WarehouseFloorScreen(),
           UserRole.admin ||
-          UserRole.manager =>
+          UserRole.manager ||
+          UserRole.support =>
             const AdminDashboardScreen(),
         };
 

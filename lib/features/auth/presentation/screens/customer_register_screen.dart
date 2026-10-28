@@ -1,15 +1,18 @@
-import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quickstock/core/auth/data/auth_repository.dart';
 import 'package:quickstock/features/auth/presentation/screens/email_confirmation_screen.dart';
 
-class CustomerRegisterScreen extends StatefulWidget {
+class CustomerRegisterScreen extends ConsumerStatefulWidget {
   const CustomerRegisterScreen({super.key});
 
   @override
-  State<CustomerRegisterScreen> createState() => _CustomerRegisterScreenState();
+  ConsumerState<CustomerRegisterScreen> createState() =>
+      _CustomerRegisterScreenState();
 }
 
-class _CustomerRegisterScreenState extends State<CustomerRegisterScreen> {
+class _CustomerRegisterScreenState
+    extends ConsumerState<CustomerRegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
@@ -39,14 +42,11 @@ class _CustomerRegisterScreenState extends State<CustomerRegisterScreen> {
       final email = _emailController.text.trim();
       final password = _passwordController.text;
 
-      final res = await Amplify.Auth.signUp(
-        username: email,
+      final authRepo = ref.read(authRepositoryProvider);
+      final res = await authRepo.signUp(
+        name: name,
+        email: email,
         password: password,
-        options: SignUpOptions(
-          userAttributes: {
-            AuthUserAttributeKey.name: name,
-          },
-        ),
       );
 
       if (!mounted) return;
@@ -173,7 +173,7 @@ class _CustomerRegisterScreenState extends State<CustomerRegisterScreen> {
                               return 'Please enter your email';
                             }
                             final emailRegex =
-                                RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
+                                RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,}$');
                             if (!emailRegex.hasMatch(value.trim())) {
                               return 'Please enter a valid email address';
                             }
