@@ -39,7 +39,11 @@
 When running QuickStock on Flutter Web (Chrome), `WasmDatabase.open` attempts to fetch and instantiate `sqlite3.wasm`. If `sqlite3.wasm` or `drift_worker.js` is missing from `web/` or served by the dev/hosting server with an incorrect MIME type (e.g., `text/html` or `application/octet-stream` instead of `application/wasm`), Chrome throws a `WebAssembly.compile` MIME type error and blocks database initialization.
 
 ### Implemented & Required Fallback (`lib/core/database/connection/web.dart`)
-`connect()` wraps `WasmDatabase.open` in a multi-tier fallback inside `DatabaseConnection.delayed`:
-1. **Primary**: Attempts `WasmDatabase.open(databaseName: 'quickstock_db', sqlite3Uri: Uri.parse('sqlite3.wasm'), driftWorkerUri: Uri.parse('drift_worker.js'))`.
-2. **Tier-1 Fallback (IndexedDB)**: On exception, catches the Wasm error and initializes `DriftWebStorage.indexedDbIfSupported('quickstock_db')` with `WebDatabase.withStorage(storage)` so offline persistence still works across browser refreshes without Wasm.
-3. **Tier-2 Fallback (In-Memory)**: If IndexedDB is restricted (e.g., strict incognito context), falls back to in-memory `WebDatabase('quickstock_db')` so the UI remains fully functional.
+`connect()` resolves the WebAssembly MIME type crash inside `DatabaseConnection.delayed`:
+1. **Primary (Byte-verified `WasmSqlite3.load` + `IndexedDbFileSystem`)**:
+   - Fetches `sqlite3.wasm` as an `ArrayBuffer` (`Uint8List`) and validates the 4-byte WebAssembly magic header (`\0asm` = `0x00 0x61 0x73 0x6d`) before invoking WebAssembly compilation so non-WASM/HTML responses never trigger a browser compile error.
+   - Calls `WasmSqlite3.load(bytes)`, which wraps the byte buffer in a synthetic `Response` with `'content-type': 'application/wasm'`, eliminating Chrome's `"TypeError: Failed to execute 'compile' on 'WebAssembly': Incorrect response MIME type. Expected 'application/wasm'"`.
+   - Attaches `IndexedDbFileSystem.open(dbName: 'quickstock_db')` for persistent browser storage (or falls back to `InMemoryFileSystem()` + `WasmDatabase.inMemory(sqlite3)`).
+2. **Tier-1 Fallback (`WebDatabase` + IndexedDB)**: On exception, catches the error and initializes `DriftWebStorage.indexedDbIfSupported('quickstock_db')` with `WebDatabase.withStorage(storage)`.
+3. **Tier-2 Fallback (In-Memory `WebDatabase`)**: If IndexedDB is restricted, falls back to in-memory `WebDatabase('quickstock_db')`.
+

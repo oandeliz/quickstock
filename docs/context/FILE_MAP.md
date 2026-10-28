@@ -66,3 +66,4 @@
 - `lib/features/orders/presentation/providers/order_notifier.dart`: Reactive Riverpod notifier managing order creation and delivery status updates.
 - `lib/features/orders/presentation/providers/order_notifier.g.dart`: Generated Riverpod code for orders state.
 - `lib/features/orders/presentation/widgets/delivery_qr_view.dart`: Widget rendering the `qr_flutter` verification code for a placed order.
+

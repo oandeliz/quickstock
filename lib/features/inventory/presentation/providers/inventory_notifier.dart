@@ -60,13 +60,13 @@ class ProductSearchQuery extends _$ProductSearchQuery {
 @riverpod
 List<ProductsTableData> filteredProducts(FilteredProductsRef ref) {
   final query = ref.watch(productSearchQueryProvider).toLowerCase().trim();
-  final inventory = ref.watch(inventoryNotifierProvider).value ?? [];
+  final inventory = ref.watch(inventoryNotifierProvider).valueOrNull ?? [];
   if (query.isEmpty) return inventory;
   return inventory.where((p) => p.title.toLowerCase().contains(query)).toList();
 }
 
 @riverpod
 List<ProductsTableData> lowStockProducts(LowStockProductsRef ref) {
-  final inventory = ref.watch(inventoryNotifierProvider).value ?? [];
+  final inventory = ref.watch(inventoryNotifierProvider).valueOrNull ?? [];
   return inventory.where((p) => p.stockCount < 5).toList();
 }

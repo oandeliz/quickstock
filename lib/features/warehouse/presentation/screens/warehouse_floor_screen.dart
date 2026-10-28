@@ -207,7 +207,7 @@ class _WarehouseFloorScreenState extends ConsumerState<WarehouseFloorScreen> wit
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    'SKU: ${item.id.substring(0, 8).toUpperCase()}',
+                                    'SKU: ${(item.id.length > 8 ? item.id.substring(0, 8) : item.id).toUpperCase()}',
                                     style: const TextStyle(color: Colors.grey, fontSize: 12, fontFamily: 'monospace'),
                                   ),
                                   if (isLowStock)
