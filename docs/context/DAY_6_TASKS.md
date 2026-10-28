@@ -1,102 +1,95 @@
-# Day 6 Tasks & Specifications (`feature/day-6-cognito-auth-roles`)
+# Day 6 Tasks & Full Specifications (`feature/day-6-cognito-auth-roles`)
 
-This document records the exact specifications for the three Day 6 prompts implementing AWS Cognito Authentication & Role-Based Access Control (RBAC) in QuickStock.
+This document contains the full specifications for the 3 Day 6 prompts implementing AWS Cognito Group Resolution, the `AuthGatekeeper` Routing Shell & Login Portal, and Customer/Staff Onboarding.
 
 ---
 
-## Prompt 1: Cognito `UserRole` Resolver & Reactive Auth State
+## Prompt 1: Cognito Group Resolution & Reactive Auth State
 
-### Objective
-Establish the domain model and repository layer to inspect AWS Cognito sessions, parse `cognito:groups` from the ID token claims, and expose a reactive Riverpod `AsyncNotifier<UserRole>` that updates automatically on Cognito Hub auth events.
+### Goal
+Implement the domain role model, AWS Cognito JWT group claim parser, and reactive Riverpod authentication state notifier.
 
 ### Specifications
-1. **`UserRole` Enum (`lib/core/auth/domain/user_role.dart`)**:
-   - Define roles: `admin`, `manager`, `worker`, `driver`, `customer`, `guest`.
-   - Helper getters:
-     - `isStaff`: `true` for `admin`, `manager`, `worker`, `driver`.
-     - `canManageInventory`: `true` for `admin`, `manager`.
-     - `isDriver`: `true` for `driver`.
-     - `isCustomer`: `true` for `customer` or `guest`.
-2. **`AuthRepository` (`lib/core/auth/data/auth_repository.dart`)**:
-   - `getCurrentUser()`: Safely calls `Amplify.Auth.getCurrentUser()` when `Amplify.isConfigured` is true; returns `null` if unauthenticated or unconfigured.
+1. **Domain Model (`lib/core/auth/domain/user_role.dart`)**:
+   - Create `enum UserRole { admin, manager, worker, driver, customer, guest }`.
+   - Provide role capability getters:
+     - `bool get isStaff` -> `admin`, `manager`, `worker`, or `driver`.
+     - `bool get canManageInventory` -> `admin` or `manager`.
+     - `bool get isDriver` -> `driver`.
+     - `bool get isCustomer` -> `customer` or `guest`.
+2. **Auth Repository (`lib/core/auth/data/auth_repository.dart`)**:
+   - `getCurrentUser()`: Calls `Amplify.Auth.getCurrentUser()` when `Amplify.isConfigured` is `true`; returns `null` on exception or when unconfigured.
    - `getCurrentUserRole()`:
-     - Calls `Amplify.Auth.fetchAuthSession()`.
+     - Fetches session via `Amplify.Auth.fetchAuthSession()`.
      - Returns `UserRole.guest` if `!Amplify.isConfigured` or `!session.isSignedIn`.
-     - Casts session to `CognitoAuthSession`, extracts `userPoolTokensResult.value.idToken.claims.toJson()['cognito:groups']`.
-     - Maps Cognito groups case-insensitively:
+     - Inspects `CognitoAuthSession.userPoolTokensResult.value.idToken.claims.toJson()['cognito:groups']`.
+     - Maps Cognito User Pool Groups to `UserRole`:
        - `Admins` / `admin` -> `UserRole.admin`
        - `Managers` / `manager` -> `UserRole.manager`
        - `Workers` / `worker` -> `UserRole.worker`
        - `Drivers` / `driver` -> `UserRole.driver`
        - `Customers` / `customer` -> `UserRole.customer`
-     - Defaults to `UserRole.customer` for authenticated users without a staff group, and `UserRole.guest` on any error.
-   - Auth actions:
-     - `signIn(String email, String password)` via `Amplify.Auth.signIn`.
-     - `confirmSignInWithNewPassword(String newPassword)` via `Amplify.Auth.confirmSignIn` (handles staff first-login temporary password challenge).
-     - `signOut()` via `Amplify.Auth.signOut`.
-3. **Riverpod Providers (`lib/core/auth/data/auth_repository.dart`)**:
-   - `authRepositoryProvider`: Exposes `AuthRepository`.
-   - `authStateProvider` (`AsyncNotifierProvider<AuthStateNotifier, UserRole>`):
-     - Subscribes to `Amplify.Hub.listen(HubChannel.Auth, ...)` to trigger `refresh()` whenever sign-in, sign-out, or token refresh events fire.
-     - Exposes `refresh()`, `signIn()`, `confirmSignInWithNewPassword()`, and `signOut()`.
-   - `currentUserProvider` (`FutureProvider<AuthUser?>`): Watches `authStateProvider` and resolves the active `AuthUser`.
+     - Defaults to `UserRole.customer` for signed-in users without an explicit group, and `UserRole.guest` on error.
+   - Authentication methods:
+     - `signIn(String email, String password)` -> `Amplify.Auth.signIn(username: email, password: password)`
+     - `confirmSignInWithNewPassword(String newPassword)` -> `Amplify.Auth.confirmSignIn(confirmationValue: newPassword)`
+     - `signOut()` -> `Amplify.Auth.signOut()`
+3. **Riverpod State Management (`lib/core/auth/data/auth_repository.dart`)**:
+   - `authRepositoryProvider`: `Provider<AuthRepository>`.
+   - `authStateProvider`: `AsyncNotifierProvider<AuthStateNotifier, UserRole>` that listens to `Amplify.Hub.listen(HubChannel.Auth, ...)` and automatically refreshes the active `UserRole` on auth events.
+   - `currentUserProvider`: `FutureProvider<AuthUser?>` watching `authStateProvider`.
 
 ---
 
-## Prompt 2: `AuthGatekeeper` Routing Shell & Unified `LoginScreen`
+## Prompt 2: `AuthGatekeeper` Root Router & Unified `LoginScreen`
 
-### Objective
-Replace the static dev root screen with a reactive `AuthGatekeeper` widget that routes users to the appropriate role dashboard while preserving a `kDebugMode` developer shell toggle, and build a unified `LoginScreen` for both customers and invited staff.
+### Goal
+Route users reactively to their role-specific workspace via `AuthGatekeeper` (while preserving a `kDebugMode` developer role switcher) and provide a unified `LoginScreen` supporting both customer sign-in and staff temporary-password onboarding.
 
 ### Specifications
-1. **`AuthGatekeeper` (`lib/core/auth/presentation/auth_gatekeeper.dart`)**:
-   - Watches `authStateProvider`.
-   - **Loading state**: Displays QuickStock branding and `'Resolving user authentication session...'` progress indicator.
-   - **Error state**: Displays error message with a `'Retry Session'` button (`ref.refresh(authStateProvider)`).
-   - **Data state (`UserRole` routing)**:
+1. **Root Gatekeeper (`lib/core/auth/presentation/auth_gatekeeper.dart`)**:
+   - Observe `ref.watch(authStateProvider)`.
+   - **Loading**: Render branded splash screen (`'Resolving user authentication session...'`).
+   - **Error**: Render error view with a `'Retry Session'` action (`ref.refresh(authStateProvider)`).
+   - **Data (`UserRole`)**:
      - `UserRole.guest` | `UserRole.customer` -> `CustomerStorefrontScreen`
      - `UserRole.driver` -> `DriverDashboardScreen`
      - `UserRole.worker` -> `WarehouseFloorScreen`
      - `UserRole.admin` | `UserRole.manager` -> `AdminDashboardScreen`
-   - **Developer Escape Hatch (`kDebugMode`)**:
-     - Renders a floating `'Dev Shell (<role>)'` pill in the bottom-right corner that switches to `DevRoleShell` for rapid multi-role UI testing, with an `'Exit Dev Shell'` pill to return to live Cognito role routing.
-2. **Unified `LoginScreen` (`lib/features/auth/presentation/screens/login_screen.dart`)**:
-   - **Portal Switcher**: `SegmentedButton<LoginPortalType>` toggling between **Customer Sign In** (`LoginPortalType.customer`) and **Staff Portal** (`LoginPortalType.staff`).
-   - **Staff Portal Notice**: Displays an informational banner explaining that Managers, Drivers, and Warehouse staff should sign in using the temporary password sent to their work email.
-   - **Temporary Password Challenge (`AuthSignInStep.confirmSignInWithNewPassword`)**:
-     - When `signIn` returns `confirmSignInWithNewPassword`, automatically opens a non-dismissible `'Set New Password'` modal dialog (`_showNewPasswordDialog()`).
-     - Calls `confirmSignInWithNewPassword`, refreshes `authStateProvider`, and navigates to the staff member's role dashboard.
-   - **Navigation Actions**:
-     - Customer mode displays `'Don't have an account? Create Customer Account'` pushing `CustomerRegisterScreen`.
-     - Bottom `'Continue as Guest'` button pops back to `CustomerStorefrontScreen`.
-3. **Storefront Auth Integration (`lib/features/customer/presentation/screens/customer_storefront_screen.dart`)**:
-   - Displays guest vs. authenticated customer status and provides quick Sign In / Sign Out actions in the app bar.
+   - **Debug Mode Escape Hatch (`kDebugMode`)**:
+     - Display a floating `'Dev Shell (<role>)'` button in the bottom-right corner that switches to `DevRoleShell`, with an `'Exit Dev Shell'` pill in the top-right corner to return to live Cognito role routing.
+2. **Unified Login Screen (`lib/features/auth/presentation/screens/login_screen.dart`)**:
+   - **Portal Selector**: `SegmentedButton<LoginPortalType>` toggling between **Customer Sign In** (`LoginPortalType.customer`) and **Staff Portal** (`LoginPortalType.staff`).
+   - **Staff Portal Guidance**: Display an informational banner when **Staff Portal** is active instructing Managers, Drivers, and Warehouse staff to use the temporary password sent to their work email.
+   - **Force-Change Password Challenge (`AuthSignInStep.confirmSignInWithNewPassword`)**:
+     - If `signIn()` returns `AuthSignInStep.confirmSignInWithNewPassword`, open a non-dismissible `'Set New Password'` dialog, validate the new permanent password (minimum 8 characters), call `confirmSignInWithNewPassword()`, and refresh `authStateProvider`.
+   - **Navigation**:
+     - Show `'Don't have an account? Create Customer Account'` in Customer mode to push `CustomerRegisterScreen`.
+     - Provide a `'Continue as Guest'` button to pop back to the storefront.
 
 ---
 
-## Prompt 3: Customer Self-Registration, Email OTP Verification & Admin Staff Invite
+## Prompt 3: Customer Self-Registration, Email OTP Verification & Admin Staff Invites
 
-### Objective
-Enable self-service customer account creation with 6-digit email OTP verification, and wire the Admin Dashboard's "Invite Team Member" modal to dispatch staff invitations with role-to-Cognito-group mapping.
+### Goal
+Implement customer self-service registration with 6-digit email OTP verification, and wire the Admin Dashboard's team invitation workflow to dispatch staff invites mapped to Cognito User Pool Groups.
 
 ### Specifications
-1. **`CustomerRegisterScreen` (`lib/features/auth/presentation/screens/customer_register_screen.dart`)**:
-   - Form fields: Full Name, Email Address, Password (min 8 chars), Confirm Password (must match).
-   - Calls `Amplify.Auth.signUp` with `AuthUserAttributeKey.name`.
-   - When `!res.isSignUpComplete`, navigates to `EmailConfirmationScreen(email: email, password: password)`.
-2. **`EmailConfirmationScreen` (`lib/features/auth/presentation/screens/email_confirmation_screen.dart`)**:
-   - Accepts 6-digit numeric OTP confirmation code (`FilteringTextInputFormatter.digitsOnly`).
-   - Calls `Amplify.Auth.confirmSignUp(username: email, confirmationCode: code)`.
-   - On completion (`res.isSignUpComplete`), automatically signs the user in with `authRepo.signIn(email, password)`, refreshes `authStateProvider`, and pops back to the root storefront (`Navigator.of(context).popUntil((route) => route.isFirst)`).
-   - Includes a `'Didn't receive code? Resend'` button wired to `Amplify.Auth.resendSignUpCode`.
-3. **Admin Staff Invitation (`lib/features/admin/data/team_invitation_service.dart` & `lib/features/admin/presentation/screens/admin_dashboard_screen.dart`)**:
+1. **Customer Registration (`lib/features/auth/presentation/screens/customer_register_screen.dart`)**:
+   - Collect Full Name, Email Address, Password (min 8 chars), and Confirm Password.
+   - Call `Amplify.Auth.signUp(username: email, password: password, options: SignUpOptions(userAttributes: {AuthUserAttributeKey.name: name}))`.
+   - If `!res.isSignUpComplete`, push `EmailConfirmationScreen(email: email, password: password)`.
+2. **Email OTP Verification (`lib/features/auth/presentation/screens/email_confirmation_screen.dart`)**:
+   - Accept 6-digit numeric OTP code (`FilteringTextInputFormatter.digitsOnly`).
+   - Call `Amplify.Auth.confirmSignUp(username: email, confirmationCode: code)`.
+   - On completion (`res.isSignUpComplete`), auto-sign in using `authRepo.signIn(email, password)`, refresh `authStateProvider`, and pop back to the root screen (`Navigator.of(context).popUntil((route) => route.isFirst)`).
+   - Provide a `'Didn't receive code? Resend'` button calling `Amplify.Auth.resendSignUpCode(username: email)`.
+3. **Admin Staff Invitation Service & UI (`lib/features/admin/data/team_invitation_service.dart` & `lib/features/admin/presentation/screens/admin_dashboard_screen.dart`)**:
    - `TeamInvitationService.inviteStaffMember({required String name, required String email, required String role})`:
-     - Maps UI role selection to Cognito User Pool Groups:
+     - Map selected role to Cognito User Pool Group:
        - `'Manager'` -> `'Managers'`
        - `'Warehouse Worker'` / `'Worker'` -> `'Workers'`
        - `'Driver'` -> `'Drivers'`
-     - Dispatches the invitation and returns a new `TeamMember` with `status: TeamMemberStatus.pendingInvite`.
+     - Return a `TeamMember` record with `status: TeamMemberStatus.pendingInvite`.
    - `TeamMembersNotifier` (`teamMembersProvider`):
-     - Maintains the list of active and invited staff members.
-     - `AdminDashboardScreen` renders each team member with role badge and a `'Pending Invite'` badge for newly invited staff.
-
+     - Prepend newly invited staff members to the team list and render a `'Pending Invite'` badge in `AdminDashboardScreen`.
