@@ -35,6 +35,16 @@ void main() {
       expect(role.canManageInventory, isFalse);
       expect(role.isDriver, isTrue);
       expect(role.isCustomer, isFalse);
+      expect(role.isSupport, isFalse);
+    });
+
+    test('support role permissions', () {
+      const role = UserRole.support;
+      expect(role.isStaff, isTrue);
+      expect(role.canManageInventory, isFalse);
+      expect(role.isDriver, isFalse);
+      expect(role.isCustomer, isFalse);
+      expect(role.isSupport, isTrue);
     });
 
     test('customer role permissions', () {
