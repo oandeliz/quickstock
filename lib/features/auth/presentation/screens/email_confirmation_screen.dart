@@ -7,11 +7,17 @@ import 'package:quickstock/core/auth/data/auth_repository.dart';
 class EmailConfirmationScreen extends ConsumerStatefulWidget {
   final String email;
   final String? password;
+  final bool isStoreOwner;
+  final String? storeName;
+  final String? businessAddress;
 
   const EmailConfirmationScreen({
     super.key,
     required this.email,
     this.password,
+    this.isStoreOwner = false,
+    this.storeName,
+    this.businessAddress,
   });
 
   @override
@@ -39,42 +45,36 @@ class _EmailConfirmationScreenState
 
     try {
       final code = _codeController.text.trim();
-      final res = await Amplify.Auth.confirmSignUp(
-        username: widget.email,
+      final authRepo = ref.read(authRepositoryProvider);
+      final res = await authRepo.confirmSignUp(
+        email: widget.email,
         confirmationCode: code,
+        isStoreOwner: widget.isStoreOwner,
       );
 
       if (!mounted) return;
 
       if (res.isSignUpComplete) {
-        // Attempt auto-signin if password is provided
-        if (widget.password != null && widget.password!.isNotEmpty) {
-          try {
-            final authRepo = ref.read(authRepositoryProvider);
-            final signInRes = await authRepo.signIn(
-              widget.email,
-              widget.password!,
+        await ref.read(authStateProvider.notifier).completePostConfirmation(
+              email: widget.email,
+              password: widget.password,
+              isStoreOwner: widget.isStoreOwner,
             );
-            if (signInRes.isSignedIn) {
-              await ref.read(authStateProvider.notifier).refresh();
-            }
-          } catch (_) {
-            // Ignore auto-sign in error; user can still sign in manually
-          }
-        }
 
         if (!mounted) return;
 
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Email verified successfully! Welcome to QuickStock.',
+              widget.isStoreOwner
+                  ? 'Store verified! Welcome to your Admin Dashboard.'
+                  : 'Email verified successfully! Welcome to QuickStock.',
             ),
             backgroundColor: Colors.green,
           ),
         );
 
-        // Pop until we return to the root storefront
+        // Pop until we return to the root AuthGatekeeper (which routes Store Owners to AdminDashboardScreen)
         Navigator.of(context).popUntil((route) => route.isFirst);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -103,7 +103,9 @@ class _EmailConfirmationScreenState
   Future<void> _resendCode() async {
     setState(() => _isResending = true);
     try {
-      await Amplify.Auth.resendSignUpCode(username: widget.email);
+      if (Amplify.isConfigured) {
+        await Amplify.Auth.resendSignUpCode(username: widget.email);
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

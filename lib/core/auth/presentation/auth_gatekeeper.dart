@@ -23,6 +23,14 @@ class _AuthGatekeeperState extends ConsumerState<AuthGatekeeper> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AsyncValue<UserRole>>(authStateProvider, (previous, next) {
+      if (next.hasValue && previous?.valueOrNull != next.valueOrNull) {
+        if (_useDevShell) {
+          setState(() => _useDevShell = false);
+        }
+      }
+    });
+
     if (kDebugMode && _useDevShell) {
       return Stack(
         children: [

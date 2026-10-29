@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../domain/user_role.dart';
 
 class AuthRepository {
+  static UserRole? _localVerifiedRole;
+
   const AuthRepository();
 
   Future<AuthUser?> getCurrentUser() async {
@@ -17,22 +19,52 @@ class AuthRepository {
     }
   }
 
-  UserRole resolveRoleFromGroups(Iterable<String> groups) {
+  UserRole resolveRoleFromGroups(
+    Iterable<String> groups, {
+    Map<String, Object?>? customClaims,
+  }) {
+    final customRole = customClaims?['custom:role']?.toString().trim().toLowerCase();
+    if (customRole == 'admin' || customRole == 'store_owner') {
+      return UserRole.admin;
+    }
+    if (groups.isEmpty && _localVerifiedRole != null) {
+      return _localVerifiedRole!;
+    }
     return UserRole.fromCognitoGroups(groups);
+  }
+
+  Map<String, String> buildSignUpAttributes({
+    required String name,
+    bool isStoreOwner = false,
+    String? storeName,
+    String? businessAddress,
+  }) {
+    return {
+      AuthUserAttributeKey.name.key: name,
+      if (isStoreOwner) ...{
+        'custom:role': 'admin',
+        if (storeName != null && storeName.trim().isNotEmpty)
+          'custom:store_name': storeName.trim(),
+        if (businessAddress != null && businessAddress.trim().isNotEmpty)
+          AuthUserAttributeKey.address.key: businessAddress.trim(),
+      },
+    };
   }
 
   Future<UserRole> getCurrentUserRole() async {
     try {
-      if (!Amplify.isConfigured) return UserRole.guest;
+      if (!Amplify.isConfigured) {
+        return _localVerifiedRole ?? UserRole.guest;
+      }
       final session = await Amplify.Auth.fetchAuthSession();
       if (!session.isSignedIn) {
-        return UserRole.guest;
+        return _localVerifiedRole ?? UserRole.guest;
       }
 
       if (session is CognitoAuthSession) {
         final tokens = session.userPoolTokensResult.value;
-        final claims = tokens.idToken.claims;
-        final rawGroups = claims.toJson()['cognito:groups'];
+        final claimsJson = tokens.idToken.claims.toJson();
+        final rawGroups = claimsJson['cognito:groups'];
 
         List<String> groups = [];
         if (rawGroups is List) {
@@ -41,12 +73,31 @@ class AuthRepository {
           groups = [rawGroups];
         }
 
-        return resolveRoleFromGroups(groups);
+        final resolvedFromToken = resolveRoleFromGroups(
+          groups,
+          customClaims: claimsJson,
+        );
+        if (resolvedFromToken != UserRole.customer || groups.isNotEmpty) {
+          return resolvedFromToken;
+        }
+
+        // Check Cognito user attributes for custom:role == 'admin' (Store Owner)
+        try {
+          final attributes = await Amplify.Auth.fetchUserAttributes();
+          for (final attr in attributes) {
+            if (attr.userAttributeKey.key.toLowerCase() == 'custom:role' &&
+                attr.value.trim().toLowerCase() == 'admin') {
+              return UserRole.admin;
+            }
+          }
+        } catch (_) {
+          // Ignore attribute fetch error and fall through
+        }
       }
 
-      return UserRole.customer;
+      return _localVerifiedRole ?? UserRole.customer;
     } catch (_) {
-      return UserRole.guest;
+      return _localVerifiedRole ?? UserRole.guest;
     }
   }
 
@@ -61,7 +112,21 @@ class AuthRepository {
     required String name,
     required String email,
     required String password,
+    bool isStoreOwner = false,
+    String? storeName,
+    String? businessAddress,
   }) async {
+    final Map<AuthUserAttributeKey, String> userAttributes = {
+      AuthUserAttributeKey.name: name,
+      if (isStoreOwner) ...{
+        const CognitoUserAttributeKey.custom('role'): 'admin',
+        if (storeName != null && storeName.trim().isNotEmpty)
+          const CognitoUserAttributeKey.custom('store_name'): storeName.trim(),
+        if (businessAddress != null && businessAddress.trim().isNotEmpty)
+          AuthUserAttributeKey.address: businessAddress.trim(),
+      },
+    };
+
     if (!Amplify.isConfigured) {
       return const SignUpResult(
         isSignUpComplete: false,
@@ -70,14 +135,35 @@ class AuthRepository {
         ),
       );
     }
+
     return await Amplify.Auth.signUp(
       username: email,
       password: password,
       options: SignUpOptions(
-        userAttributes: {
-          AuthUserAttributeKey.name: name,
-        },
+        userAttributes: userAttributes,
       ),
+    );
+  }
+
+  Future<SignUpResult> confirmSignUp({
+    required String email,
+    required String confirmationCode,
+    bool isStoreOwner = false,
+  }) async {
+    _localVerifiedRole = isStoreOwner ? UserRole.admin : UserRole.customer;
+
+    if (!Amplify.isConfigured) {
+      return const SignUpResult(
+        isSignUpComplete: true,
+        nextStep: AuthNextSignUpStep(
+          signUpStep: AuthSignUpStep.done,
+        ),
+      );
+    }
+
+    return await Amplify.Auth.confirmSignUp(
+      username: email,
+      confirmationCode: confirmationCode,
     );
   }
 
@@ -88,7 +174,10 @@ class AuthRepository {
   }
 
   Future<void> signOut() async {
-    await Amplify.Auth.signOut();
+    _localVerifiedRole = null;
+    if (Amplify.isConfigured) {
+      await Amplify.Auth.signOut();
+    }
   }
 }
 
@@ -122,6 +211,30 @@ class AuthStateNotifier extends AsyncNotifier<UserRole> {
       final repo = ref.read(authRepositoryProvider);
       return repo.getCurrentUserRole();
     });
+  }
+
+  Future<void> completePostConfirmation({
+    required String email,
+    String? password,
+    required bool isStoreOwner,
+  }) async {
+    final repo = ref.read(authRepositoryProvider);
+    if (Amplify.isConfigured && password != null && password.isNotEmpty) {
+      try {
+        await repo.signIn(email, password);
+      } catch (_) {
+        // Proceed with post-confirmation role assignment
+      }
+    }
+
+    if (isStoreOwner) {
+      state = const AsyncValue.data(UserRole.admin);
+    } else {
+      await refresh();
+      if (state.valueOrNull == UserRole.guest) {
+        state = const AsyncValue.data(UserRole.customer);
+      }
+    }
   }
 
   Future<SignInResult> signIn(String email, String password) async {
