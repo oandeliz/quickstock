@@ -23,7 +23,13 @@ enum UserRole {
 
   bool get isSupport => this == UserRole.support;
 
-  static UserRole fromCognitoGroups(Iterable<String> groups) {
+  static UserRole fromCognitoGroups(
+    Iterable<String>? groups, {
+    UserRole fallback = UserRole.guest,
+  }) {
+    if (groups == null || groups.isEmpty) {
+      return fallback;
+    }
     for (final group in groups) {
       final normalized = group.trim().toLowerCase();
       if (normalized == 'admins' || normalized == 'admin') {
@@ -45,6 +51,6 @@ enum UserRole {
         return UserRole.customer;
       }
     }
-    return UserRole.customer;
+    return fallback;
   }
 }

@@ -15,6 +15,8 @@ InventoryRepository inventoryRepository(InventoryRepositoryRef ref) {
 
 @riverpod
 class InventoryNotifier extends _$InventoryNotifier {
+  static int _idSequence = 0;
+
   @override
   Stream<List<ProductsTableData>> build() {
     final db = ref.watch(appDatabaseProvider);
@@ -38,9 +40,11 @@ class InventoryNotifier extends _$InventoryNotifier {
     String? description,
   }) async {
     final db = ref.read(appDatabaseProvider);
+    final uniqueId =
+        'prod_${DateTime.now().microsecondsSinceEpoch}_${++_idSequence}';
     await db.into(db.productsTable).insert(
           ProductsTableCompanion.insert(
-            id: DateTime.now().millisecondsSinceEpoch.toString(),
+            id: uniqueId,
             title: title,
             price: price,
             stockCount: stockCount,

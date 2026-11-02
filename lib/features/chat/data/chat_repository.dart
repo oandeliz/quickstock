@@ -290,11 +290,10 @@ class ChatRepository {
       () => StreamController<List<ChatMessage>>.broadcast(),
     );
 
-    final currentMessages = List<ChatMessage>.unmodifiable(
-      _messagesByChannel[channelId] ?? const <ChatMessage>[],
-    );
-
     return Stream<List<ChatMessage>>.multi((multi) {
+      final currentMessages = List<ChatMessage>.unmodifiable(
+        _messagesByChannel[channelId] ?? const <ChatMessage>[],
+      );
       multi.add(currentMessages);
       final sub = controller.stream.listen(
         multi.add,
@@ -491,9 +490,14 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     },
   );
 
-  // Sync active sender identity when auth role changes
-  final authRole = ref.watch(authStateProvider).valueOrNull ?? UserRole.guest;
-  repo.updateActiveUser(authRole);
+  // Sync active sender identity when auth role changes without invalidating the repository
+  ref.listen<AsyncValue<UserRole>>(
+    authStateProvider,
+    (_, next) {
+      repo.updateActiveUser(next.valueOrNull ?? UserRole.guest);
+    },
+    fireImmediately: true,
+  );
 
   ref.onDispose(repo.dispose);
   return repo;

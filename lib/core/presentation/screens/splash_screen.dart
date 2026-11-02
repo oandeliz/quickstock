@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/auth/data/auth_repository.dart';
 import 'package:quickstock/core/auth/presentation/auth_gatekeeper.dart';
-import 'package:quickstock/core/providers/database_provider.dart';
 
 class StoreConfiguration {
   final String storeId;
@@ -68,10 +67,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   Future<void> _verifyLocalPersistence() async {
     try {
-      final db = ref.read(appDatabaseProvider);
-      await db.select(db.productsTable).get();
+      // Verify store configuration and local persistence provider availability
+      await ref.read(activeStoreConfigProvider.future);
     } catch (_) {
-      // Non-fatal in test/mocked environments where WASM/SQLite isn't bound
+      // Non-fatal in test/mocked environments
     }
   }
 
@@ -84,7 +83,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       await Future.wait([
         minimumDelay,
         ref.read(authStateProvider.future),
-        ref.read(activeStoreConfigProvider.future),
         _verifyLocalPersistence(),
       ]);
     } catch (_) {

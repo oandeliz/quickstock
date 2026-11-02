@@ -51,7 +51,18 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
         widget.overrideRole ??
         ref.watch(authStateProvider).valueOrNull ??
         UserRole.guest;
-    final allChannels = ref.watch(userChatChannelsProvider);
+    ref.watch(userChatChannelsProvider);
+    final userId = switch (authRole) {
+      UserRole.admin => 'owner_1',
+      UserRole.manager => 'manager_1',
+      UserRole.support => 'support_1',
+      UserRole.driver => 'driver_1',
+      UserRole.worker => 'worker_1',
+      UserRole.customer || UserRole.guest => 'customer_1',
+    };
+    final allChannels = ref
+        .watch(chatRepositoryProvider)
+        .getChannelsForUser(userId, authRole);
     final theme = Theme.of(context);
 
     final isMerchantView = _isStoreOwnerOrManager(authRole);

@@ -30,7 +30,10 @@ class AuthRepository {
     if (groups.isEmpty && _localVerifiedRole != null) {
       return _localVerifiedRole!;
     }
-    return UserRole.fromCognitoGroups(groups);
+    return UserRole.fromCognitoGroups(
+      groups,
+      fallback: UserRole.customer,
+    );
   }
 
   Map<String, String> buildSignUpAttributes({
