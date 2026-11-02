@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quickstock/core/auth/domain/user_role.dart';
+import 'package:quickstock/features/chat/data/chat_repository.dart';
+import 'package:quickstock/features/chat/presentation/screens/chat_inbox_screen.dart';
 import 'package:quickstock/features/inventory/presentation/providers/inventory_notifier.dart';
 import 'package:quickstock/features/orders/presentation/providers/order_notifier.dart';
 import 'package:quickstock/features/admin/data/team_invitation_service.dart';
@@ -230,6 +233,15 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     }
 
     final pendingDeliveries = ordersAsync.valueOrNull?.length ?? 0;
+    final unreadMessages = ref.watch(unreadChatCountProvider);
+
+    void openStoreMessages() {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => const ChatInboxScreen(overrideRole: UserRole.admin),
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
@@ -237,6 +249,29 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         title: const Text('Admin Dashboard', style: TextStyle(fontWeight: FontWeight.bold)),
         backgroundColor: Colors.deepPurple.shade900,
         foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            tooltip: 'Store Messages',
+            onPressed: openStoreMessages,
+            icon: Badge(
+              isLabelVisible: unreadMessages > 0,
+              label: Text('$unreadMessages'),
+              child: const Icon(Icons.forum_outlined),
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: openStoreMessages,
+        backgroundColor: Colors.deepPurple.shade800,
+        foregroundColor: Colors.white,
+        icon: Badge(
+          isLabelVisible: unreadMessages > 0,
+          label: Text('$unreadMessages'),
+          child: const Icon(Icons.chat_bubble_outline),
+        ),
+        label: const Text('Store Messages'),
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),

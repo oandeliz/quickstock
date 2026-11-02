@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quickstock/core/auth/domain/user_role.dart';
 import 'package:quickstock/core/database/app_database.dart';
+import 'package:quickstock/features/chat/data/chat_repository.dart';
+import 'package:quickstock/features/chat/presentation/screens/chat_conversation_screen.dart';
+import 'package:quickstock/features/chat/presentation/screens/chat_inbox_screen.dart';
 import 'package:quickstock/features/orders/presentation/providers/order_notifier.dart';
 import 'package:quickstock/features/delivery/presentation/widgets/delivery_scanner_view.dart';
 
@@ -47,10 +51,27 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
     }
   }
 
+  void _openTransitChat(OrdersTableData order) {
+    final customerLabel =
+        order.customerId == 'GUEST' ? 'Guest Customer' : order.customerId;
+    final channel = ref
+        .read(chatRepositoryProvider)
+        .openOrCreateDriverTransitChannel(
+          orderId: order.id,
+          customerLabel: customerLabel,
+        );
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ChatConversationScreen(channel: channel),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pendingOrdersAsync = ref.watch(orderNotifierProvider);
     final completedOrdersAsync = ref.watch(completedOrdersProvider);
+    final unreadChatCount = ref.watch(unreadChatCountProvider);
     final theme = Theme.of(context);
 
     final pendingCount = pendingOrdersAsync.valueOrNull?.length ?? 0;
@@ -59,6 +80,22 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
       appBar: AppBar(
         title: const Text('Driver Dashboard', style: TextStyle(fontWeight: FontWeight.bold)),
         actions: [
+          IconButton(
+            tooltip: 'Driver & Team Chat',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      const ChatInboxScreen(overrideRole: UserRole.driver),
+                ),
+              );
+            },
+            icon: Badge(
+              isLabelVisible: unreadChatCount > 0,
+              label: Text('$unreadChatCount'),
+              child: const Icon(Icons.forum_outlined),
+            ),
+          ),
           Container(
             margin: const EdgeInsets.only(right: 16),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -181,14 +218,36 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
                       ],
                     ),
                     const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: () => _openScanner(order.id),
-                      icon: const Icon(Icons.qr_code_scanner),
-                      label: const Text('Verify Drop-off'),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(double.infinity, 48),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => _openTransitChat(order),
+                            icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                            label: const Text('Transit Chat'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 48),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () => _openScanner(order.id),
+                            icon: const Icon(Icons.qr_code_scanner),
+                            label: const Text('Verify Drop-off'),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 48),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
