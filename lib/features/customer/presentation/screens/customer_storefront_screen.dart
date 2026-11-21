@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/database/app_database.dart';
+import 'package:quickstock/core/l10n/app_localizations.dart';
+import 'package:quickstock/core/l10n/language_toggle_button.dart';
 import 'package:quickstock/features/auth/presentation/screens/login_screen.dart';
 import 'package:quickstock/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:quickstock/features/cart/presentation/widgets/cart_badge_button.dart';
@@ -13,7 +15,7 @@ import 'package:quickstock/features/inventory/presentation/providers/inventory_n
 class CustomerStorefrontScreen extends ConsumerWidget {
   const CustomerStorefrontScreen({super.key});
 
-  void _showCameraMock(BuildContext context) {
+  void _showCameraMock(BuildContext context, AppStrings s) {
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -34,31 +36,46 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
-                'Visual Search',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              Text(
+                s.tr(es: 'Búsqueda Visual', en: 'Visual Search'),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 16),
               ListTile(
                 leading: const Icon(Icons.camera_alt),
-                title: const Text('Take Photo'),
+                title: Text(s.tr(es: 'Tomar Foto', en: 'Take Photo')),
                 onTap: () {
                   Navigator.pop(context);
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Visual Search coming in Day 7!'),
+                    SnackBar(
+                      content: Text(
+                        s.tr(
+                          es: '¡Búsqueda Visual disponible próximamente!',
+                          en: 'Visual Search coming in Day 7!',
+                        ),
+                      ),
                     ),
                   );
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.photo_library),
-                title: const Text('Choose from Gallery'),
+                title: Text(
+                  s.tr(es: 'Elegir de la Galería', en: 'Choose from Gallery'),
+                ),
                 onTap: () {
                   Navigator.pop(context);
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Visual Search coming in Day 7!'),
+                    SnackBar(
+                      content: Text(
+                        s.tr(
+                          es: '¡Búsqueda Visual disponible próximamente!',
+                          en: 'Visual Search coming in Day 7!',
+                        ),
+                      ),
                     ),
                   );
                 },
@@ -85,6 +102,7 @@ class CustomerStorefrontScreen extends ConsumerWidget {
     WidgetRef ref, {
     String? productTitle,
   }) {
+    final s = ref.read(appStringsProvider);
     final channel = ref
         .read(chatRepositoryProvider)
         .openOrCreateCustomerStoreChannel(productTitle: productTitle);
@@ -93,7 +111,10 @@ class CustomerStorefrontScreen extends ConsumerWidget {
         builder: (_) => ChatConversationScreen(
           channel: channel,
           initialDraftText: productTitle != null
-              ? 'Hi! Is "$productTitle" available right now?'
+              ? s.tr(
+                  es: '¡Hola! ¿Tienen "$productTitle" disponible en este momento?',
+                  en: 'Hi! Is "$productTitle" available right now?',
+                )
               : null,
         ),
       ),
@@ -106,7 +127,10 @@ class CustomerStorefrontScreen extends ConsumerWidget {
     ProductsTableData product,
   ) {
     final theme = Theme.of(context);
+    final s = ref.read(appStringsProvider);
     final isOutOfStock = product.stockCount <= 0;
+    final displayTitle = s.translateProductTitle(product.title);
+    final displayDesc = s.translateProductDescription(product.description);
 
     showModalBottomSheet(
       context: context,
@@ -153,7 +177,7 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            product.title,
+                            displayTitle,
                             style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
@@ -161,7 +185,10 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '\$${product.price.toStringAsFixed(2)} • ${product.stockCount} in stock',
+                            s.tr(
+                              es: '\$${product.price.toStringAsFixed(2)} • ${product.stockCount} disponibles',
+                              en: '\$${product.price.toStringAsFixed(2)} • ${product.stockCount} in stock',
+                            ),
                             style: TextStyle(
                               color: theme.colorScheme.primary,
                               fontWeight: FontWeight.w600,
@@ -172,11 +199,10 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
-                if (product.description != null &&
-                    product.description!.trim().isNotEmpty) ...[
+                if (displayDesc != null && displayDesc.trim().isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Text(
-                    product.description!,
+                    displayDesc,
                     style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
                   ),
                 ],
@@ -190,11 +216,13 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                           _openStoreChat(
                             context,
                             ref,
-                            productTitle: product.title,
+                            productTitle: displayTitle,
                           );
                         },
                         icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                        label: const Text('Message Store'),
+                        label: Text(
+                          s.tr(es: 'Mensaje a Tienda', en: 'Message Store'),
+                        ),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 12),
                         ),
@@ -213,13 +241,18 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(
-                                      '${product.title} added to cart!',
+                                      s.tr(
+                                        es: '¡$displayTitle agregado al carrito!',
+                                        en: '${product.title} added to cart!',
+                                      ),
                                     ),
                                   ),
                                 );
                               },
                         icon: const Icon(Icons.add_shopping_cart, size: 18),
-                        label: const Text('Add to Cart'),
+                        label: Text(
+                          s.tr(es: 'Agregar al Carrito', en: 'Add to Cart'),
+                        ),
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 12),
                         ),
@@ -239,6 +272,7 @@ class CustomerStorefrontScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final products = ref.watch(filteredProductsProvider);
     final unreadChatCount = ref.watch(unreadChatCountProvider);
+    final s = ref.watch(appStringsProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -248,16 +282,19 @@ class CustomerStorefrontScreen extends ConsumerWidget {
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         actions: [
+          const LanguageToggleButton(),
           TextButton(
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute(builder: (context) => const LoginScreen()),
               );
             },
-            child: const Text('Sign In / Register'),
+            child: Text(
+              s.tr(es: 'Ingresar / Registro', en: 'Sign In / Register'),
+            ),
           ),
           IconButton(
-            tooltip: 'Messages Inbox',
+            tooltip: s.tr(es: 'Bandeja de Mensajes', en: 'Messages Inbox'),
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
@@ -281,13 +318,16 @@ class CustomerStorefrontScreen extends ConsumerWidget {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             child: SearchBar(
-              hintText: 'Search products...',
+              hintText: s.tr(
+                es: 'Buscar productos...',
+                en: 'Search products...',
+              ),
               leading: const Icon(Icons.search),
               trailing: [
                 IconButton(
                   icon: const Icon(Icons.camera_alt),
-                  tooltip: 'Visual Search',
-                  onPressed: () => _showCameraMock(context),
+                  tooltip: s.tr(es: 'Búsqueda Visual', en: 'Visual Search'),
+                  onPressed: () => _showCameraMock(context, s),
                 ),
               ],
               onChanged: (value) {
@@ -326,15 +366,21 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'QuickStock Flagship Store',
-                        style: TextStyle(
+                      Text(
+                        s.tr(
+                          es: 'Tienda Principal QuickStock',
+                          en: 'QuickStock Flagship Store',
+                        ),
+                        style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 14,
                         ),
                       ),
                       Text(
-                        'Verified Merchant • Fast Local Delivery',
+                        s.tr(
+                          es: 'Comercio Verificado • Entrega Local Rápida',
+                          en: 'Verified Merchant • Fast Local Delivery',
+                        ),
                         style: TextStyle(
                           fontSize: 12,
                           color: theme.colorScheme.onSurfaceVariant,
@@ -346,7 +392,9 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                 FilledButton.tonalIcon(
                   onPressed: () => _openStoreChat(context, ref),
                   icon: const Icon(Icons.chat_bubble_outline, size: 16),
-                  label: const Text('Message Store'),
+                  label: Text(
+                    s.tr(es: 'Mensaje a Tienda', en: 'Message Store'),
+                  ),
                   style: FilledButton.styleFrom(
                     visualDensity: VisualDensity.compact,
                   ),
@@ -356,7 +404,14 @@ class CustomerStorefrontScreen extends ConsumerWidget {
           ),
           Expanded(
             child: products.isEmpty
-                ? const Center(child: Text('No products found.'))
+                ? Center(
+                    child: Text(
+                      s.tr(
+                        es: 'No se encontraron productos.',
+                        en: 'No products found.',
+                      ),
+                    ),
+                  )
                 : GridView.builder(
                     padding: const EdgeInsets.all(16),
                     gridDelegate:
@@ -369,6 +424,8 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                     itemCount: products.length,
                     itemBuilder: (context, index) {
                       final product = products[index];
+                      final displayTitle =
+                          s.translateProductTitle(product.title);
                       final isLowStock =
                           product.stockCount < 5 && product.stockCount > 0;
                       final isOutOfStock = product.stockCount <= 0;
@@ -404,12 +461,15 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                                       top: 6,
                                       right: 6,
                                       child: IconButton.filledTonal(
-                                        tooltip: 'Message Store about item',
+                                        tooltip: s.tr(
+                                          es: 'Consultar sobre este producto',
+                                          en: 'Message Store about item',
+                                        ),
                                         visualDensity: VisualDensity.compact,
                                         onPressed: () => _openStoreChat(
                                           context,
                                           ref,
-                                          productTitle: product.title,
+                                          productTitle: displayTitle,
                                         ),
                                         icon: const Icon(
                                           Icons.chat_bubble_outline,
@@ -426,7 +486,7 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      product.title,
+                                      displayTitle,
                                       style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 16,
@@ -464,10 +524,19 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                                           ),
                                           child: Text(
                                             isOutOfStock
-                                                ? 'Out of Stock'
+                                                ? s.tr(
+                                                    es: 'Agotado',
+                                                    en: 'Out of Stock',
+                                                  )
                                                 : isLowStock
-                                                    ? 'Low Stock'
-                                                    : 'In Stock',
+                                                    ? s.tr(
+                                                        es: 'Pocas Unidades',
+                                                        en: 'Low Stock',
+                                                      )
+                                                    : s.tr(
+                                                        es: 'Disponible',
+                                                        en: 'In Stock',
+                                                      ),
                                             style: TextStyle(
                                               fontSize: 10,
                                               fontWeight: FontWeight.bold,
@@ -496,13 +565,19 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                                                   .showSnackBar(
                                                 SnackBar(
                                                   content: Text(
-                                                    '${product.title} added to cart!',
+                                                    s.tr(
+                                                      es: '¡$displayTitle agregado al carrito!',
+                                                      en: '${product.title} added to cart!',
+                                                    ),
                                                   ),
                                                   duration: const Duration(
                                                     seconds: 2,
                                                   ),
                                                   action: SnackBarAction(
-                                                    label: 'View Cart',
+                                                    label: s.tr(
+                                                      es: 'Ver Carrito',
+                                                      en: 'View Cart',
+                                                    ),
                                                     onPressed: () =>
                                                         _showCartSheet(context),
                                                   ),
@@ -513,7 +588,9 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                                         Icons.add_shopping_cart,
                                         size: 16,
                                       ),
-                                      label: const Text('Add'),
+                                      label: Text(
+                                        s.tr(es: 'Agregar', en: 'Add'),
+                                      ),
                                       style: FilledButton.styleFrom(
                                         minimumSize:
                                             const Size(double.infinity, 36),

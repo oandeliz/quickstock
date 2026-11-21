@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/auth/data/auth_repository.dart';
+import 'package:quickstock/core/l10n/app_localizations.dart';
+import 'package:quickstock/core/l10n/language_toggle_button.dart';
 import 'package:quickstock/features/auth/presentation/screens/email_confirmation_screen.dart';
 
 enum RegisterAccountType { shopper, storeOwner }
@@ -48,6 +50,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     setState(() => _isLoading = true);
 
     try {
+      final s = ref.read(appStringsProvider);
       final name = _nameController.text.trim();
       final email = _emailController.text.trim();
       final password = _passwordController.text;
@@ -91,8 +94,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           SnackBar(
             content: Text(
               _isStoreOwner
-                  ? 'Store Owner account created! Launching Admin Dashboard.'
-                  : 'Account created successfully! Please sign in.',
+                  ? s.tr(
+                      es: '¡Cuenta de Dueño de Tienda creada! Abriendo Panel de Administración.',
+                      en: 'Store Owner account created! Launching Admin Dashboard.',
+                    )
+                  : s.tr(
+                      es: '¡Cuenta creada con éxito! Por favor inicia sesión.',
+                      en: 'Account created successfully! Please sign in.',
+                    ),
             ),
             backgroundColor: Colors.green,
           ),
@@ -101,9 +110,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       }
     } catch (e) {
       if (!mounted) return;
+      final s = ref.read(appStringsProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Registration failed: ${e.toString()}'),
+          content: Text(
+            s.tr(
+              es: 'Error en el registro: ${e.toString()}',
+              en: 'Registration failed: ${e.toString()}',
+            ),
+          ),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
@@ -117,13 +132,26 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
 
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          _isStoreOwner ? 'Register Store Owner' : 'Create Customer Account',
+          _isStoreOwner
+              ? s.tr(
+                  es: 'Registrar Dueño de Tienda',
+                  en: 'Register Store Owner',
+                )
+              : s.tr(
+                  es: 'Crear Cuenta de Cliente',
+                  en: 'Create Customer Account',
+                ),
         ),
         centerTitle: true,
+        actions: const [
+          LanguageToggleButton(),
+          SizedBox(width: 8),
+        ],
       ),
       body: SafeArea(
         child: Center(
@@ -154,8 +182,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   const SizedBox(height: 16),
                   Text(
                     _isStoreOwner
-                        ? 'Launch Your Store on QuickStock'
-                        : 'Join QuickStock',
+                        ? s.tr(
+                            es: 'Lanza Tu Tienda en QuickStock',
+                            en: 'Launch Your Store on QuickStock',
+                          )
+                        : s.tr(
+                            es: 'Únete a QuickStock',
+                            en: 'Join QuickStock',
+                          ),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.bold,
@@ -164,8 +198,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   const SizedBox(height: 6),
                   Text(
                     _isStoreOwner
-                        ? 'Set up your store profile to manage inventory, dispatch drivers, and invite your team.'
-                        : 'Create an account to track deliveries, save addresses, and access seamless checkout.',
+                        ? s.tr(
+                            es: 'Configura el perfil de tu tienda para gestionar inventario, despachar conductores e invitar a tu equipo.',
+                            en: 'Set up your store profile to manage inventory, dispatch drivers, and invite your team.',
+                          )
+                        : s.tr(
+                            es: 'Crea una cuenta para rastrear entregas, guardar direcciones y pagar al instante.',
+                            en: 'Create an account to track deliveries, save addresses, and access seamless checkout.',
+                          ),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
@@ -175,16 +215,23 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
                   // Account Type Segmented Selector
                   SegmentedButton<RegisterAccountType>(
-                    segments: const [
+                    segments: [
                       ButtonSegment<RegisterAccountType>(
                         value: RegisterAccountType.shopper,
-                        label: Text('Shopper / Customer'),
-                        icon: Icon(Icons.shopping_bag_outlined),
+                        label: Text(
+                          s.tr(
+                            es: 'Comprador / Cliente',
+                            en: 'Shopper / Customer',
+                          ),
+                        ),
+                        icon: const Icon(Icons.shopping_bag_outlined),
                       ),
                       ButtonSegment<RegisterAccountType>(
                         value: RegisterAccountType.storeOwner,
-                        label: Text('Store Owner'),
-                        icon: Icon(Icons.store_mall_directory_outlined),
+                        label: Text(
+                          s.tr(es: 'Dueño de Tienda', en: 'Store Owner'),
+                        ),
+                        icon: const Icon(Icons.store_mall_directory_outlined),
                       ),
                     ],
                     selected: {_selectedAccountType},
@@ -204,7 +251,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           controller: _nameController,
                           textCapitalization: TextCapitalization.words,
                           decoration: InputDecoration(
-                            labelText: 'Full Name',
+                            labelText: s.tr(
+                              es: 'Nombre Completo',
+                              en: 'Full Name',
+                            ),
                             prefixIcon: const Icon(Icons.person_outline),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -212,7 +262,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           ),
                           validator: (value) {
                             if (value == null || value.trim().isEmpty) {
-                              return 'Please enter your full name';
+                              return s.tr(
+                                es: 'Por favor ingresa tu nombre completo',
+                                en: 'Please enter your full name',
+                              );
                             }
                             return null;
                           },
@@ -223,8 +276,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                             controller: _storeNameController,
                             textCapitalization: TextCapitalization.words,
                             decoration: InputDecoration(
-                              labelText: 'Store Name',
-                              hintText: 'Apex Hardware & Supply',
+                              labelText: s.tr(
+                                es: 'Nombre de la Tienda',
+                                en: 'Store Name',
+                              ),
+                              hintText: 'Ferretería y Suministros Apex',
                               prefixIcon: const Icon(Icons.storefront_outlined),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
@@ -233,7 +289,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                             validator: (value) {
                               if (_isStoreOwner &&
                                   (value == null || value.trim().isEmpty)) {
-                                return 'Please enter your store name';
+                                return s.tr(
+                                  es: 'Por favor ingresa el nombre de tu tienda',
+                                  en: 'Please enter your store name',
+                                );
                               }
                               return null;
                             },
@@ -243,8 +302,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                             controller: _businessAddressController,
                             textCapitalization: TextCapitalization.words,
                             decoration: InputDecoration(
-                              labelText: 'Business Address / Location',
-                              hintText: '500 Commerce Blvd, Suite 200',
+                              labelText: s.tr(
+                                es: 'Dirección Comercial / Ubicación',
+                                en: 'Business Address / Location',
+                              ),
+                              hintText: 'Av. Comercio 500, Local 200',
                               prefixIcon:
                                   const Icon(Icons.location_on_outlined),
                               border: OutlineInputBorder(
@@ -254,7 +316,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                             validator: (value) {
                               if (_isStoreOwner &&
                                   (value == null || value.trim().isEmpty)) {
-                                return 'Please enter your business address';
+                                return s.tr(
+                                  es: 'Por favor ingresa la dirección de tu negocio',
+                                  en: 'Please enter your business address',
+                                );
                               }
                               return null;
                             },
@@ -266,8 +331,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           keyboardType: TextInputType.emailAddress,
                           autocorrect: false,
                           decoration: InputDecoration(
-                            labelText: 'Email Address',
-                            hintText: 'name@example.com',
+                            labelText: s.tr(
+                              es: 'Correo Electrónico',
+                              en: 'Email Address',
+                            ),
+                            hintText: 'nombre@ejemplo.com',
                             prefixIcon: const Icon(Icons.email_outlined),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -275,12 +343,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           ),
                           validator: (value) {
                             if (value == null || value.trim().isEmpty) {
-                              return 'Please enter your email';
+                              return s.tr(
+                                es: 'Por favor ingresa tu correo electrónico',
+                                en: 'Please enter your email',
+                              );
                             }
                             final emailRegex =
                                 RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,}$');
                             if (!emailRegex.hasMatch(value.trim())) {
-                              return 'Please enter a valid email address';
+                              return s.tr(
+                                es: 'Por favor ingresa un correo electrónico válido',
+                                en: 'Please enter a valid email address',
+                              );
                             }
                             return null;
                           },
@@ -290,7 +364,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           controller: _passwordController,
                           obscureText: _obscurePassword,
                           decoration: InputDecoration(
-                            labelText: 'Password',
+                            labelText: s.tr(es: 'Contraseña', en: 'Password'),
                             prefixIcon: const Icon(Icons.lock_outline),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -310,10 +384,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           ),
                           validator: (value) {
                             if (value == null || value.isEmpty) {
-                              return 'Please enter a password';
+                              return s.tr(
+                                es: 'Por favor ingresa una contraseña',
+                                en: 'Please enter a password',
+                              );
                             }
                             if (value.length < 8) {
-                              return 'Password must be at least 8 characters long';
+                              return s.tr(
+                                es: 'La contraseña debe tener al menos 8 caracteres',
+                                en: 'Password must be at least 8 characters long',
+                              );
                             }
                             return null;
                           },
@@ -323,7 +403,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           controller: _confirmPasswordController,
                           obscureText: _obscureConfirmPassword,
                           decoration: InputDecoration(
-                            labelText: 'Confirm Password',
+                            labelText: s.tr(
+                              es: 'Confirmar Contraseña',
+                              en: 'Confirm Password',
+                            ),
                             prefixIcon: const Icon(Icons.lock_clock_outlined),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -344,10 +427,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           ),
                           validator: (value) {
                             if (value == null || value.isEmpty) {
-                              return 'Please confirm your password';
+                              return s.tr(
+                                es: 'Por favor confirma tu contraseña',
+                                en: 'Please confirm your password',
+                              );
                             }
                             if (value != _passwordController.text) {
-                              return 'Passwords do not match';
+                              return s.tr(
+                                es: 'Las contraseñas no coinciden',
+                                en: 'Passwords do not match',
+                              );
                             }
                             return null;
                           },
@@ -373,8 +462,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                 )
                               : Text(
                                   _isStoreOwner
-                                      ? 'Create Store Owner Account'
-                                      : 'Create Account',
+                                      ? s.tr(
+                                          es: 'Crear Cuenta de Dueño de Tienda',
+                                          en: 'Create Store Owner Account',
+                                        )
+                                      : s.tr(
+                                          es: 'Crear Cuenta',
+                                          en: 'Create Account',
+                                        ),
                                   style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
@@ -388,7 +483,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   Center(
                     child: TextButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Already have an account? Sign In'),
+                      child: Text(
+                        s.tr(
+                          es: '¿Ya tienes una cuenta? Inicia Sesión',
+                          en: 'Already have an account? Sign In',
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -400,4 +500,3 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     );
   }
 }
-

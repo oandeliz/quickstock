@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/database/app_database.dart';
 import 'package:quickstock/core/database/tables/orders_table.dart';
+import 'package:quickstock/core/l10n/app_localizations.dart';
 import 'package:quickstock/core/providers/database_provider.dart';
 import 'package:quickstock/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:quickstock/features/orders/presentation/widgets/delivery_qr_view.dart';
@@ -36,6 +37,7 @@ class _CartSheetState extends ConsumerState<CartSheet> {
     setState(() => _isCheckingOut = true);
 
     try {
+      final s = ref.read(appStringsProvider);
       final notifier = ref.read(cartNotifierProvider.notifier);
       final subtotal = notifier.subtotalAmount;
       final token = _generateDeliveryToken();
@@ -79,17 +81,23 @@ class _CartSheetState extends ConsumerState<CartSheet> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    'Order Placed Successfully! 🎉',
+                  Text(
+                    s.tr(
+                      es: '¡Pedido Realizado con Éxito! 🎉',
+                      en: 'Order Placed Successfully! 🎉',
+                    ),
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Show this verification QR code to your driver upon delivery.',
+                  Text(
+                    s.tr(
+                      es: 'Muestra este código QR de verificación a tu conductor al momento de la entrega.',
+                      en: 'Show this verification QR code to your driver upon delivery.',
+                    ),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 20),
@@ -113,7 +121,10 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Total Paid: \$${subtotal.toStringAsFixed(2)} • Token $token saved for offline driver verification.',
+                            s.tr(
+                              es: 'Total Pagado: \$${subtotal.toStringAsFixed(2)} • Código $token guardado para verificación sin conexión.',
+                              en: 'Total Paid: \$${subtotal.toStringAsFixed(2)} • Token $token saved for offline driver verification.',
+                            ),
                             style: TextStyle(
                               color: theme.colorScheme.onPrimaryContainer,
                               fontSize: 12,
@@ -126,7 +137,7 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                   const SizedBox(height: 16),
                   FilledButton(
                     onPressed: () => Navigator.of(dialogContext).pop(),
-                    child: const Text('Done'),
+                    child: Text(s.tr(es: 'Listo', en: 'Done')),
                   ),
                 ],
               ),
@@ -147,6 +158,7 @@ class _CartSheetState extends ConsumerState<CartSheet> {
     final cartNotifier = ref.read(cartNotifierProvider.notifier);
     final totalCount = cartNotifier.totalCount;
     final formattedSubtotal = cartNotifier.formattedSubtotal;
+    final s = ref.watch(appStringsProvider);
     final theme = Theme.of(context);
 
     return DraggableScrollableSheet(
@@ -182,9 +194,9 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                     children: [
                       Row(
                         children: [
-                          const Text(
-                            'Your Cart',
-                            style: TextStyle(
+                          Text(
+                            s.tr(es: 'Tu Carrito', en: 'Your Cart'),
+                            style: const TextStyle(
                               fontSize: 22,
                               fontWeight: FontWeight.bold,
                             ),
@@ -201,7 +213,10 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Text(
-                                '$totalCount items',
+                                s.tr(
+                                  es: '$totalCount artículos',
+                                  en: '$totalCount items',
+                                ),
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
@@ -218,7 +233,7 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                             Icons.delete_sweep_outlined,
                             size: 18,
                           ),
-                          label: const Text('Clear'),
+                          label: Text(s.tr(es: 'Vaciar', en: 'Clear')),
                         ),
                     ],
                   ),
@@ -237,14 +252,20 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                'Your cart is empty',
+                                s.tr(
+                                  es: 'Tu carrito está vacío',
+                                  en: 'Your cart is empty',
+                                ),
                                 style: theme.textTheme.titleMedium?.copyWith(
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Browse the storefront and add items to get started.',
+                                s.tr(
+                                  es: 'Explora la tienda y agrega productos para comenzar.',
+                                  en: 'Browse the storefront and add items to get started.',
+                                ),
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
@@ -260,6 +281,8 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                               const SizedBox(height: 12),
                           itemBuilder: (context, index) {
                             final item = cartItems[index];
+                            final displayName =
+                                s.translateProductTitle(item.name);
                             return Card(
                               elevation: 0,
                               shape: RoundedRectangleBorder(
@@ -292,7 +315,7 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            item.name,
+                                            displayName,
                                             style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 15,
@@ -302,7 +325,10 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                                           ),
                                           const SizedBox(height: 4),
                                           Text(
-                                            '\$${item.unitPrice.toStringAsFixed(2)} each • \$${item.lineTotal.toStringAsFixed(2)}',
+                                            s.tr(
+                                              es: '\$${item.unitPrice.toStringAsFixed(2)} c/u • \$${item.lineTotal.toStringAsFixed(2)}',
+                                              en: '\$${item.unitPrice.toStringAsFixed(2)} each • \$${item.lineTotal.toStringAsFixed(2)}',
+                                            ),
                                             style: TextStyle(
                                               color: theme.colorScheme.primary,
                                               fontWeight: FontWeight.w600,
@@ -319,7 +345,10 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                                           icon: const Icon(
                                             Icons.remove_circle_outline,
                                           ),
-                                          tooltip: 'Decrease quantity',
+                                          tooltip: s.tr(
+                                            es: 'Disminuir cantidad',
+                                            en: 'Decrease quantity',
+                                          ),
                                           onPressed: () {
                                             cartNotifier.updateQuantity(
                                               item.productId,
@@ -338,7 +367,10 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                                           icon: const Icon(
                                             Icons.add_circle_outline,
                                           ),
-                                          tooltip: 'Increase quantity',
+                                          tooltip: s.tr(
+                                            es: 'Aumentar cantidad',
+                                            en: 'Increase quantity',
+                                          ),
                                           onPressed: () {
                                             cartNotifier.updateQuantity(
                                               item.productId,
@@ -351,7 +383,10 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                                             Icons.delete_outline,
                                             color: theme.colorScheme.error,
                                           ),
-                                          tooltip: 'Remove item',
+                                          tooltip: s.tr(
+                                            es: 'Eliminar artículo',
+                                            en: 'Remove item',
+                                          ),
                                           onPressed: () {
                                             cartNotifier.removeItem(
                                               item.productId,
@@ -383,7 +418,10 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Items ($totalCount)',
+                              s.tr(
+                                es: 'Artículos ($totalCount)',
+                                en: 'Items ($totalCount)',
+                              ),
                               style: TextStyle(
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
@@ -400,14 +438,17 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              'Estimated Delivery',
+                              s.tr(
+                                es: 'Envío Estimado',
+                                en: 'Estimated Delivery',
+                              ),
                               style: TextStyle(
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
-                            const Text(
-                              'FREE',
-                              style: TextStyle(
+                            Text(
+                              s.tr(es: 'GRATIS', en: 'FREE'),
+                              style: const TextStyle(
                                 color: Colors.green,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -443,9 +484,9 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                           onPressed:
                               _isCheckingOut ? null : _proceedToCheckout,
                           icon: const Icon(Icons.qr_code_2),
-                          label: const Text(
-                            'Checkout',
-                            style: TextStyle(
+                          label: Text(
+                            s.tr(es: 'Pagar Ahora', en: 'Checkout'),
+                            style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
@@ -468,4 +509,3 @@ class _CartSheetState extends ConsumerState<CartSheet> {
     );
   }
 }
-

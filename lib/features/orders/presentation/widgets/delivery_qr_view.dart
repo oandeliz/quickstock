@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:quickstock/core/l10n/app_localizations.dart';
 
-class DeliveryQrView extends StatelessWidget {
+class DeliveryQrView extends ConsumerWidget {
   const DeliveryQrView({
     super.key,
     required this.orderId,
@@ -15,8 +17,9 @@ class DeliveryQrView extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final payload = jsonEncode({'orderId': orderId, 'token': deliveryToken});
+    final s = ref.watch(appStringsProvider);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -40,7 +43,7 @@ class DeliveryQrView extends StatelessWidget {
         ),
         const SizedBox(height: 16.0),
         Text(
-          'Token: $deliveryToken',
+          s.tr(es: 'Código: $deliveryToken', en: 'Token: $deliveryToken'),
           style: const TextStyle(
             fontWeight: FontWeight.bold,
             fontFamily: 'monospace',

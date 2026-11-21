@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quickstock/core/l10n/app_localizations.dart';
 import 'package:quickstock/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:quickstock/features/cart/presentation/widgets/cart_sheet.dart';
 
@@ -23,6 +24,7 @@ class CartBadgeButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final items = ref.watch(cartNotifierProvider);
     final totalCount = items.fold<int>(0, (sum, item) => sum + item.quantity);
+    final s = ref.watch(appStringsProvider);
     final theme = Theme.of(context);
 
     return Stack(
@@ -30,7 +32,7 @@ class CartBadgeButton extends ConsumerWidget {
       children: [
         IconButton(
           icon: const Icon(Icons.shopping_cart_outlined),
-          tooltip: 'Your Cart',
+          tooltip: s.tr(es: 'Tu Carrito', en: 'Your Cart'),
           onPressed: onPressed ?? () => _openCartSheet(context),
         ),
         if (totalCount > 0)
@@ -64,4 +66,3 @@ class CartBadgeButton extends ConsumerWidget {
     );
   }
 }
-

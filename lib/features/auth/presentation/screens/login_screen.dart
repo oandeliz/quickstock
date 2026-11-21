@@ -2,6 +2,8 @@ import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/auth/data/auth_repository.dart';
+import 'package:quickstock/core/l10n/app_localizations.dart';
+import 'package:quickstock/core/l10n/language_toggle_button.dart';
 import 'package:quickstock/features/auth/presentation/screens/customer_register_screen.dart';
 
 enum LoginPortalType { customer, staff }
@@ -35,6 +37,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     setState(() => _isLoading = true);
 
     try {
+      final s = ref.read(appStringsProvider);
       final authRepo = ref.read(authRepositoryProvider);
       final email = _emailController.text.trim();
       final password = _passwordController.text;
@@ -44,12 +47,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (!mounted) return;
 
       if (result.isSignedIn) {
-        // Refresh auth state in Riverpod
         await ref.read(authStateProvider.notifier).refresh();
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Signed in successfully! Welcome to QuickStock.'),
+          SnackBar(
+            content: Text(
+              s.tr(
+                es: '¡Sesión iniciada con éxito! Bienvenido a QuickStock.',
+                en: 'Signed in successfully! Welcome to QuickStock.',
+              ),
+            ),
             backgroundColor: Colors.green,
           ),
         );
@@ -61,15 +68,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Next step: ${result.nextStep.signInStep.name}'),
+            content: Text(
+              s.tr(
+                es: 'Siguiente paso: ${result.nextStep.signInStep.name}',
+                en: 'Next step: ${result.nextStep.signInStep.name}',
+              ),
+            ),
           ),
         );
       }
     } catch (e) {
       if (!mounted) return;
+      final s = ref.read(appStringsProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Sign in failed: ${e.toString()}'),
+          content: Text(
+            s.tr(
+              es: 'Error al iniciar sesión: ${e.toString()}',
+              en: 'Sign in failed: ${e.toString()}',
+            ),
+          ),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
@@ -84,6 +102,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final newPasswordController = TextEditingController();
     final dialogFormKey = GlobalKey<FormState>();
     bool obscure = true;
+    final s = ref.read(appStringsProvider);
 
     await showDialog<void>(
       context: context,
@@ -92,11 +111,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              title: const Row(
+              title: Row(
                 children: [
-                  Icon(Icons.password, color: Colors.blue),
-                  SizedBox(width: 8),
-                  Text('Set New Password'),
+                  const Icon(Icons.password, color: Colors.blue),
+                  const SizedBox(width: 8),
+                  Text(
+                    s.tr(
+                      es: 'Crear Nueva Contraseña',
+                      en: 'Set New Password',
+                    ),
+                  ),
                 ],
               ),
               content: Form(
@@ -105,16 +129,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Temporary password detected. Please set your new permanent password to continue.',
-                      style: TextStyle(fontSize: 14),
+                    Text(
+                      s.tr(
+                        es: 'Se detectó una contraseña temporal. Por favor define tu nueva contraseña permanente para continuar.',
+                        en: 'Temporary password detected. Please set your new permanent password to continue.',
+                      ),
+                      style: const TextStyle(fontSize: 14),
                     ),
                     const SizedBox(height: 16),
                     TextFormField(
                       controller: newPasswordController,
                       obscureText: obscure,
                       decoration: InputDecoration(
-                        labelText: 'New Permanent Password',
+                        labelText: s.tr(
+                          es: 'Nueva Contraseña Permanente',
+                          en: 'New Permanent Password',
+                        ),
                         border: const OutlineInputBorder(),
                         suffixIcon: IconButton(
                           icon: Icon(
@@ -127,7 +157,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                       validator: (value) {
                         if (value == null || value.trim().length < 8) {
-                          return 'Password must be at least 8 characters long';
+                          return s.tr(
+                            es: 'La contraseña debe tener al menos 8 caracteres',
+                            en: 'Password must be at least 8 characters long',
+                          );
                         }
                         return null;
                       },
@@ -138,7 +171,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.of(dialogContext).pop(),
-                  child: const Text('Cancel'),
+                  child: Text(s.tr(es: 'Cancelar', en: 'Cancel')),
                 ),
                 FilledButton(
                   onPressed: () async {
@@ -155,8 +188,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                       if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Password updated successfully! Welcome.'),
+                        SnackBar(
+                          content: Text(
+                            s.tr(
+                              es: '¡Contraseña actualizada con éxito! Bienvenido.',
+                              en: 'Password updated successfully! Welcome.',
+                            ),
+                          ),
                           backgroundColor: Colors.green,
                         ),
                       );
@@ -165,13 +203,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       if (!dialogContext.mounted) return;
                       ScaffoldMessenger.of(dialogContext).showSnackBar(
                         SnackBar(
-                          content: Text('Failed to update password: $err'),
+                          content: Text(
+                            s.tr(
+                              es: 'Error al actualizar contraseña: $err',
+                              en: 'Failed to update password: $err',
+                            ),
+                          ),
                           backgroundColor: Theme.of(context).colorScheme.error,
                         ),
                       );
                     }
                   },
-                  child: const Text('Confirm New Password'),
+                  child: Text(
+                    s.tr(
+                      es: 'Confirmar Nueva Contraseña',
+                      en: 'Confirm New Password',
+                    ),
+                  ),
                 ),
               ],
             );
@@ -183,28 +231,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     newPasswordController.dispose();
   }
 
-
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Sign In'),
+        title: Text(s.tr(es: 'Iniciar Sesión', en: 'Sign In')),
         centerTitle: true,
+        actions: const [
+          LanguageToggleButton(),
+          SizedBox(width: 8),
+        ],
       ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // App branding
                   Center(
                     child: Container(
                       padding: const EdgeInsets.all(16),
@@ -229,7 +280,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Multi-Role Inventory & Delivery Platform',
+                    s.tr(
+                      es: 'Plataforma Multi-Rol de Inventario y Entregas',
+                      en: 'Multi-Role Inventory & Delivery Platform',
+                    ),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
@@ -239,16 +293,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                   // Segmented portal switch
                   SegmentedButton<LoginPortalType>(
-                    segments: const [
+                    segments: [
                       ButtonSegment<LoginPortalType>(
                         value: LoginPortalType.customer,
-                        label: Text('Customer Sign In'),
-                        icon: Icon(Icons.person_outline),
+                        label: Text(
+                          s.tr(
+                            es: 'Acceso Clientes',
+                            en: 'Customer Sign In',
+                          ),
+                        ),
+                        icon: const Icon(Icons.person_outline),
                       ),
                       ButtonSegment<LoginPortalType>(
                         value: LoginPortalType.staff,
-                        label: Text('Staff Portal'),
-                        icon: Icon(Icons.badge_outlined),
+                        label: Text(
+                          s.tr(es: 'Portal de Personal', en: 'Staff Portal'),
+                        ),
+                        icon: const Icon(Icons.badge_outlined),
                       ),
                     ],
                     selected: {_selectedPortal},
@@ -265,7 +326,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.tertiaryContainer.withAlpha(128),
+                        color:
+                            theme.colorScheme.tertiaryContainer.withAlpha(128),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
                           color: theme.colorScheme.tertiary.withAlpha(77),
@@ -281,8 +343,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              'Staff Portal (Managers, Drivers, Warehouse). '
-                              'First-time users should use the temporary password sent by email.',
+                              s.tr(
+                                es: 'Portal de Personal (Gerentes, Conductores, Almacén). Los usuarios nuevos deben usar la contraseña temporal enviada por correo.',
+                                en: 'Staff Portal (Managers, Drivers, Warehouse). First-time users should use the temporary password sent by email.',
+                              ),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: theme.colorScheme.onTertiaryContainer,
@@ -306,8 +370,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           keyboardType: TextInputType.emailAddress,
                           autocorrect: false,
                           decoration: InputDecoration(
-                            labelText: 'Email Address',
-                            hintText: 'name@example.com',
+                            labelText: s.tr(
+                              es: 'Correo Electrónico',
+                              en: 'Email Address',
+                            ),
+                            hintText: 'nombre@ejemplo.com',
                             prefixIcon: const Icon(Icons.email_outlined),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -315,12 +382,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                           validator: (value) {
                             if (value == null || value.trim().isEmpty) {
-                              return 'Please enter your email';
+                              return s.tr(
+                                es: 'Por favor ingresa tu correo electrónico',
+                                en: 'Please enter your email',
+                              );
                             }
                             final emailRegex =
                                 RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,}$');
                             if (!emailRegex.hasMatch(value.trim())) {
-                              return 'Please enter a valid email address';
+                              return s.tr(
+                                es: 'Por favor ingresa un correo electrónico válido',
+                                en: 'Please enter a valid email address',
+                              );
                             }
                             return null;
                           },
@@ -330,7 +403,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           controller: _passwordController,
                           obscureText: _obscurePassword,
                           decoration: InputDecoration(
-                            labelText: 'Password',
+                            labelText: s.tr(es: 'Contraseña', en: 'Password'),
                             prefixIcon: const Icon(Icons.lock_outline),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
@@ -350,10 +423,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                           validator: (value) {
                             if (value == null || value.isEmpty) {
-                              return 'Please enter your password';
+                              return s.tr(
+                                es: 'Por favor ingresa tu contraseña',
+                                en: 'Please enter your password',
+                              );
                             }
                             if (value.length < 6) {
-                              return 'Password must be at least 6 characters';
+                              return s.tr(
+                                es: 'La contraseña debe tener al menos 6 caracteres',
+                                en: 'Password must be at least 6 characters',
+                              );
                             }
                             return null;
                           },
@@ -380,8 +459,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 )
                               : Text(
                                   _selectedPortal == LoginPortalType.customer
-                                      ? 'Sign In as Customer'
-                                      : 'Sign In to Staff Portal',
+                                      ? s.tr(
+                                          es: 'Ingresar como Cliente',
+                                          en: 'Sign In as Customer',
+                                        )
+                                      : s.tr(
+                                          es: 'Ingresar al Portal de Personal',
+                                          en: 'Sign In to Staff Portal',
+                                        ),
                                   style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
@@ -406,7 +491,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                           );
                         },
-                        child: const Text('Don\'t have an account? Create Customer Account'),
+                        child: Text(
+                          s.tr(
+                            es: '¿No tienes cuenta? Crear Cuenta',
+                            en: 'Don\'t have an account? Create Customer Account',
+                          ),
+                        ),
                       ),
                     ),
 
@@ -421,7 +511,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         Navigator.of(context).pop();
                       },
                       icon: const Icon(Icons.storefront_outlined),
-                      label: const Text('Continue as Guest'),
+                      label: Text(
+                        s.tr(
+                          es: 'Continuar como Invitado',
+                          en: 'Continue as Guest',
+                        ),
+                      ),
                     ),
                   ),
                 ],

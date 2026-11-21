@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:quickstock/core/l10n/app_localizations.dart';
 import 'package:quickstock/features/delivery/presentation/providers/delivery_notifier.dart';
 
 class DeliveryScannerView extends ConsumerStatefulWidget {
@@ -11,7 +12,8 @@ class DeliveryScannerView extends ConsumerStatefulWidget {
   const DeliveryScannerView({super.key, required this.orderId});
 
   @override
-  ConsumerState<DeliveryScannerView> createState() => _DeliveryScannerViewState();
+  ConsumerState<DeliveryScannerView> createState() =>
+      _DeliveryScannerViewState();
 }
 
 class _DeliveryScannerViewState extends ConsumerState<DeliveryScannerView> {
@@ -40,6 +42,7 @@ class _DeliveryScannerViewState extends ConsumerState<DeliveryScannerView> {
       isProcessing = true;
     });
 
+    final s = ref.read(appStringsProvider);
     final success = await ref
         .read(deliveryNotifierProvider.notifier)
         .verifyAndDeliver(
@@ -51,8 +54,13 @@ class _DeliveryScannerViewState extends ConsumerState<DeliveryScannerView> {
       HapticFeedback.heavyImpact();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Delivery verified successfully!'),
+          SnackBar(
+            content: Text(
+              s.tr(
+                es: '¡Entrega verificada con éxito!',
+                en: 'Delivery verified successfully!',
+              ),
+            ),
             backgroundColor: Colors.green,
           ),
         );
@@ -62,8 +70,10 @@ class _DeliveryScannerViewState extends ConsumerState<DeliveryScannerView> {
       HapticFeedback.vibrate();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Invalid token.'),
+          SnackBar(
+            content: Text(
+              s.tr(es: 'Código inválido.', en: 'Invalid token.'),
+            ),
             backgroundColor: Colors.red,
           ),
         );
@@ -109,26 +119,34 @@ class _DeliveryScannerViewState extends ConsumerState<DeliveryScannerView> {
     _processToken(extractedToken, orderId: extractedOrderId);
   }
 
-  void _showManualEntryDialog() {
+  void _showManualEntryDialog(AppStrings s) {
     final textController = TextEditingController();
     showDialog(
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: const Text('Enter Token Manually'),
+          title: Text(
+            s.tr(
+              es: 'Ingresar Código Manualmente',
+              en: 'Enter Token Manually',
+            ),
+          ),
           content: TextField(
             controller: textController,
-            decoration: const InputDecoration(
-              hintText: '6-character token',
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              hintText: s.tr(
+                es: 'Código de entrega (ej. QS-123456)',
+                en: '6-character token',
+              ),
+              border: const OutlineInputBorder(),
             ),
-            maxLength: 6,
+            maxLength: 9,
             textCapitalization: TextCapitalization.characters,
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
+              child: Text(s.tr(es: 'Cancelar', en: 'Cancel')),
             ),
             ElevatedButton(
               onPressed: () {
@@ -138,7 +156,7 @@ class _DeliveryScannerViewState extends ConsumerState<DeliveryScannerView> {
                   _processToken(token, orderId: widget.orderId);
                 }
               },
-              child: const Text('Submit'),
+              child: Text(s.tr(es: 'Confirmar', en: 'Submit')),
             ),
           ],
         );
@@ -148,9 +166,13 @@ class _DeliveryScannerViewState extends ConsumerState<DeliveryScannerView> {
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProvider);
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Scan Delivery QR'),
+        title: Text(
+          s.tr(es: 'Escanear QR de Entrega', en: 'Scan Delivery QR'),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.flash_on),
@@ -187,9 +209,14 @@ class _DeliveryScannerViewState extends ConsumerState<DeliveryScannerView> {
             right: 0,
             child: Center(
               child: ElevatedButton.icon(
-                onPressed: _showManualEntryDialog,
+                onPressed: () => _showManualEntryDialog(s),
                 icon: const Icon(Icons.keyboard),
-                label: const Text('Enter Token Manually'),
+                label: Text(
+                  s.tr(
+                    es: 'Ingresar Código Manualmente',
+                    en: 'Enter Token Manually',
+                  ),
+                ),
               ),
             ),
           ),

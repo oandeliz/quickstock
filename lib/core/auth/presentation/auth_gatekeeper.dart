@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/auth/data/auth_repository.dart';
 import 'package:quickstock/core/auth/domain/user_role.dart';
+import 'package:quickstock/core/l10n/app_localizations.dart';
 import 'package:quickstock/features/admin/presentation/screens/admin_dashboard_screen.dart';
 import 'package:quickstock/features/customer/presentation/screens/customer_storefront_screen.dart';
 import 'package:quickstock/features/delivery/presentation/screens/driver_dashboard_screen.dart';
@@ -23,6 +24,7 @@ class _AuthGatekeeperState extends ConsumerState<AuthGatekeeper> {
 
   @override
   Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProvider);
     ref.listen<AsyncValue<UserRole>>(authStateProvider, (previous, next) {
       if (next.hasValue && previous?.valueOrNull != next.valueOrNull) {
         if (_useDevShell) {
@@ -45,16 +47,16 @@ class _AuthGatekeeperState extends ConsumerState<AuthGatekeeper> {
               child: InkWell(
                 borderRadius: BorderRadius.circular(20),
                 onTap: () => setState(() => _useDevShell = false),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.close, size: 16, color: Colors.white),
-                      SizedBox(width: 4),
+                      const Icon(Icons.close, size: 16, color: Colors.white),
+                      const SizedBox(width: 4),
                       Text(
-                        'Exit Dev Shell',
-                        style: TextStyle(
+                        s.tr(es: 'Salir Modo Dev', en: 'Exit Dev Shell'),
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -105,7 +107,10 @@ class _AuthGatekeeperState extends ConsumerState<AuthGatekeeper> {
               ),
               const SizedBox(height: 12),
               Text(
-                'Resolving user authentication session...',
+                s.tr(
+                  es: 'Verificando sesión de autenticación...',
+                  en: 'Resolving user authentication session...',
+                ),
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -128,7 +133,10 @@ class _AuthGatekeeperState extends ConsumerState<AuthGatekeeper> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Authentication Error',
+                  s.tr(
+                    es: 'Error de Autenticación',
+                    en: 'Authentication Error',
+                  ),
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -143,7 +151,9 @@ class _AuthGatekeeperState extends ConsumerState<AuthGatekeeper> {
                 FilledButton.icon(
                   onPressed: () => ref.refresh(authStateProvider),
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Retry Session'),
+                  label: Text(
+                    s.tr(es: 'Reintentar Sesión', en: 'Retry Session'),
+                  ),
                 ),
               ],
             ),

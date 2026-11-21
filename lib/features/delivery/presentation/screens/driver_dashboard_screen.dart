@@ -2,20 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/auth/domain/user_role.dart';
 import 'package:quickstock/core/database/app_database.dart';
+import 'package:quickstock/core/l10n/app_localizations.dart';
+import 'package:quickstock/core/l10n/language_toggle_button.dart';
 import 'package:quickstock/features/chat/data/chat_repository.dart';
 import 'package:quickstock/features/chat/presentation/screens/chat_conversation_screen.dart';
 import 'package:quickstock/features/chat/presentation/screens/chat_inbox_screen.dart';
-import 'package:quickstock/features/orders/presentation/providers/order_notifier.dart';
 import 'package:quickstock/features/delivery/presentation/widgets/delivery_scanner_view.dart';
+import 'package:quickstock/features/orders/presentation/providers/order_notifier.dart';
 
 class DriverDashboardScreen extends ConsumerStatefulWidget {
   const DriverDashboardScreen({super.key});
 
   @override
-  ConsumerState<DriverDashboardScreen> createState() => _DriverDashboardScreenState();
+  ConsumerState<DriverDashboardScreen> createState() =>
+      _DriverDashboardScreenState();
 }
 
-class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> with SingleTickerProviderStateMixin {
+class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
   @override
@@ -31,6 +35,7 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
   }
 
   void _openScanner(String orderId) async {
+    final s = ref.read(appStringsProvider);
     final result = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -46,14 +51,22 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
 
     if (result == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Delivery successful! Moved to completed stops.')),
+        SnackBar(
+          content: Text(
+            s.tr(
+              es: '¡Entrega verificada con éxito! Movido a paradas completadas.',
+              en: 'Delivery successful! Moved to completed stops.',
+            ),
+          ),
+        ),
       );
     }
   }
 
-  void _openTransitChat(OrdersTableData order) {
-    final customerLabel =
-        order.customerId == 'GUEST' ? 'Guest Customer' : order.customerId;
+  void _openTransitChat(OrdersTableData order, AppStrings s) {
+    final customerLabel = order.customerId == 'GUEST'
+        ? s.tr(es: 'Cliente Invitado', en: 'Guest Customer')
+        : order.customerId;
     final channel = ref
         .read(chatRepositoryProvider)
         .openOrCreateDriverTransitChannel(
@@ -72,16 +85,24 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
     final pendingOrdersAsync = ref.watch(orderNotifierProvider);
     final completedOrdersAsync = ref.watch(completedOrdersProvider);
     final unreadChatCount = ref.watch(unreadChatCountProvider);
+    final s = ref.watch(appStringsProvider);
     final theme = Theme.of(context);
 
     final pendingCount = pendingOrdersAsync.valueOrNull?.length ?? 0;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Driver Dashboard', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: Text(
+          s.tr(es: 'Panel de Conductor', en: 'Driver Dashboard'),
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
         actions: [
+          const LanguageToggleButton(),
           IconButton(
-            tooltip: 'Driver & Team Chat',
+            tooltip: s.tr(
+              es: 'Chat de Conductor y Equipo',
+              en: 'Driver & Team Chat',
+            ),
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
@@ -104,14 +125,21 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: Colors.green),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.circle, size: 10, color: Colors.green),
-                SizedBox(width: 6),
-                Text('Online / On Route', style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 12)),
+                const Icon(Icons.circle, size: 10, color: Colors.green),
+                const SizedBox(width: 6),
+                Text(
+                  s.tr(es: 'En Línea / En Ruta', en: 'Online / On Route'),
+                  style: const TextStyle(
+                    color: Colors.green,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
               ],
             ),
-          )
+          ),
         ],
         bottom: TabBar(
           controller: _tabController,
@@ -119,8 +147,18 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
           unselectedLabelColor: Colors.grey,
           indicatorColor: theme.colorScheme.primary,
           tabs: [
-            Tab(text: 'Active Stops ($pendingCount)'),
-            const Tab(text: 'Completed Stops'),
+            Tab(
+              text: s.tr(
+                es: 'Paradas Activas ($pendingCount)',
+                en: 'Active Stops ($pendingCount)',
+              ),
+            ),
+            Tab(
+              text: s.tr(
+                es: 'Paradas Completadas',
+                en: 'Completed Stops',
+              ),
+            ),
           ],
         ),
       ),
@@ -131,12 +169,22 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
             color: Colors.amber.shade100,
             child: Row(
               children: [
-                Icon(Icons.offline_bolt, color: Colors.amber.shade900, size: 20),
+                Icon(
+                  Icons.offline_bolt,
+                  color: Colors.amber.shade900,
+                  size: 20,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Offline Mode Active: Scans are saved locally if you lose cellular connection.',
-                    style: TextStyle(color: Colors.amber.shade900, fontSize: 12),
+                    s.tr(
+                      es: 'Modo sin Conexión Activo: Los escaneos se guardan localmente si pierdes señal móvil.',
+                      en: 'Offline Mode Active: Scans are saved locally if you lose cellular connection.',
+                    ),
+                    style: TextStyle(
+                      color: Colors.amber.shade900,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               ],
@@ -146,8 +194,8 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
             child: TabBarView(
               controller: _tabController,
               children: [
-                _buildActiveStops(pendingOrdersAsync),
-                _buildCompletedStops(completedOrdersAsync),
+                _buildActiveStops(pendingOrdersAsync, s),
+                _buildCompletedStops(completedOrdersAsync, s),
               ],
             ),
           ),
@@ -156,11 +204,21 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
     );
   }
 
-  Widget _buildActiveStops(AsyncValue<List<OrdersTableData>> asyncOrders) {
+  Widget _buildActiveStops(
+    AsyncValue<List<OrdersTableData>> asyncOrders,
+    AppStrings s,
+  ) {
     return asyncOrders.when(
       data: (orders) {
         if (orders.isEmpty) {
-          return const Center(child: Text('No active deliveries. You\'re all caught up! 🎉'));
+          return Center(
+            child: Text(
+              s.tr(
+                es: 'No hay entregas activas. ¡Estás al día! 🎉',
+                en: 'No active deliveries. You\'re all caught up! 🎉',
+              ),
+            ),
+          );
         }
         return ListView.separated(
           padding: const EdgeInsets.all(16),
@@ -168,9 +226,12 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
           separatorBuilder: (_, _) => const SizedBox(height: 12),
           itemBuilder: (context, index) {
             final order = orders[index];
+            final shortId = order.id.split('_').last;
             return Card(
               elevation: 2,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: Column(
@@ -180,19 +241,31 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Order #${order.id.split('_').last}',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                          s.tr(
+                            es: 'Pedido #$shortId',
+                            en: 'Order #$shortId',
+                          ),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
-                            color: Theme.of(context).colorScheme.primaryContainer,
+                            color:
+                                Theme.of(context).colorScheme.primaryContainer,
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
-                            'Pending',
+                            s.tr(es: 'Pendiente', en: 'Pending'),
                             style: TextStyle(
-                              color: Theme.of(context).colorScheme.onPrimaryContainer,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onPrimaryContainer,
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
                             ),
@@ -205,16 +278,34 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
                       children: [
                         const Icon(Icons.person, size: 16, color: Colors.grey),
                         const SizedBox(width: 4),
-                        Text(order.customerId == 'GUEST' ? 'Guest Customer' : order.customerId),
+                        Text(
+                          order.customerId == 'GUEST'
+                              ? s.tr(
+                                  es: 'Cliente Invitado',
+                                  en: 'Guest Customer',
+                                )
+                              : order.customerId,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 4),
-                    const Row(
+                    Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.location_on, size: 16, color: Colors.grey),
-                        SizedBox(width: 4),
-                        Expanded(child: Text('123 Delivery Route Ave, Logistics City, CA 90210')),
+                        const Icon(
+                          Icons.location_on,
+                          size: 16,
+                          color: Colors.grey,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            s.tr(
+                              es: 'Av. Ruta de Entrega 123, Ciudad Logística',
+                              en: '123 Delivery Route Ave, Logistics City, CA 90210',
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -222,9 +313,14 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
                       children: [
                         Expanded(
                           child: OutlinedButton.icon(
-                            onPressed: () => _openTransitChat(order),
-                            icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                            label: const Text('Transit Chat'),
+                            onPressed: () => _openTransitChat(order, s),
+                            icon: const Icon(
+                              Icons.chat_bubble_outline,
+                              size: 18,
+                            ),
+                            label: Text(
+                              s.tr(es: 'Chat en Ruta', en: 'Transit Chat'),
+                            ),
                             style: OutlinedButton.styleFrom(
                               minimumSize: const Size(0, 48),
                               shape: RoundedRectangleBorder(
@@ -238,7 +334,12 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
                           child: FilledButton.icon(
                             onPressed: () => _openScanner(order.id),
                             icon: const Icon(Icons.qr_code_scanner),
-                            label: const Text('Verify Drop-off'),
+                            label: Text(
+                              s.tr(
+                                es: 'Verificar Entrega',
+                                en: 'Verify Drop-off',
+                              ),
+                            ),
                             style: FilledButton.styleFrom(
                               minimumSize: const Size(0, 48),
                               shape: RoundedRectangleBorder(
@@ -261,11 +362,21 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
     );
   }
 
-  Widget _buildCompletedStops(AsyncValue<List<OrdersTableData>> asyncOrders) {
+  Widget _buildCompletedStops(
+    AsyncValue<List<OrdersTableData>> asyncOrders,
+    AppStrings s,
+  ) {
     return asyncOrders.when(
       data: (orders) {
         if (orders.isEmpty) {
-          return const Center(child: Text('No completed deliveries yet.'));
+          return Center(
+            child: Text(
+              s.tr(
+                es: 'Aún no hay entregas completadas.',
+                en: 'No completed deliveries yet.',
+              ),
+            ),
+          );
         }
         return ListView.separated(
           padding: const EdgeInsets.all(16),
@@ -273,16 +384,28 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
           separatorBuilder: (_, _) => const Divider(),
           itemBuilder: (context, index) {
             final order = orders[index];
+            final shortId = order.id.split('_').last;
             return ListTile(
               leading: const CircleAvatar(
                 backgroundColor: Colors.green,
                 child: Icon(Icons.check, color: Colors.white),
               ),
-              title: Text('Order #${order.id.split('_').last}', style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: const Text('Delivered successfully'),
+              title: Text(
+                s.tr(es: 'Pedido #$shortId', en: 'Order #$shortId'),
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: Text(
+                s.tr(
+                  es: 'Entregado con éxito',
+                  en: 'Delivered successfully',
+                ),
+              ),
               trailing: Text(
                 '\$${order.totalAmount.toStringAsFixed(2)}',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
               ),
             );
           },

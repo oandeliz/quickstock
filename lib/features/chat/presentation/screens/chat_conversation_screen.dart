@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/auth/data/auth_repository.dart';
 import 'package:quickstock/core/auth/domain/user_role.dart';
+import 'package:quickstock/core/l10n/app_localizations.dart';
+import 'package:quickstock/core/l10n/language_toggle_button.dart';
 import 'package:quickstock/features/chat/data/chat_repository.dart';
 import 'package:quickstock/features/chat/domain/chat_channel.dart';
 import 'package:quickstock/features/chat/domain/chat_message.dart';
@@ -26,13 +28,13 @@ class _ChatConversationScreenState
   late final TextEditingController _textController;
   final ScrollController _scrollController = ScrollController();
 
-  static const List<String> _defaultQuickActions = [
-    'Check stock',
-    'At the door',
-    'Order ready',
-    'On my way',
-    'Available for pickup',
-  ];
+  List<String> _quickActions(AppStrings s) => [
+        s.tr(es: 'Verificar stock', en: 'Check stock'),
+        s.tr(es: 'En la puerta', en: 'At the door'),
+        s.tr(es: 'Pedido listo', en: 'Order ready'),
+        s.tr(es: 'En camino', en: 'On my way'),
+        s.tr(es: 'Listo para retirar', en: 'Available for pickup'),
+      ];
 
   @override
   void initState() {
@@ -85,10 +87,16 @@ class _ChatConversationScreenState
     return '$hour12:$minute $period';
   }
 
-  _RoleBadgeStyle _roleBadgeStyle(UserRole role, ThemeData theme) {
+  _RoleBadgeStyle _roleBadgeStyle(
+    UserRole role,
+    ThemeData theme,
+    AppStrings s,
+  ) {
     return switch (role) {
       UserRole.admin || UserRole.manager => _RoleBadgeStyle(
-          label: role == UserRole.admin ? 'Merchant' : 'Store Manager',
+          label: role == UserRole.admin
+              ? s.tr(es: 'Comercio', en: 'Merchant')
+              : s.tr(es: 'Gerente', en: 'Store Manager'),
           icon: Icons.storefront,
           badgeBg: Colors.deepPurple.shade100,
           badgeFg: Colors.deepPurple.shade900,
@@ -96,7 +104,7 @@ class _ChatConversationScreenState
           bubbleBorder: Colors.deepPurple.shade200,
         ),
       UserRole.driver => _RoleBadgeStyle(
-          label: 'Driver',
+          label: s.tr(es: 'Conductor', en: 'Driver'),
           icon: Icons.local_shipping,
           badgeBg: Colors.teal.shade100,
           badgeFg: Colors.teal.shade900,
@@ -104,7 +112,9 @@ class _ChatConversationScreenState
           bubbleBorder: Colors.teal.shade200,
         ),
       UserRole.worker || UserRole.support => _RoleBadgeStyle(
-          label: role == UserRole.worker ? 'Worker' : 'Support Staff',
+          label: role == UserRole.worker
+              ? s.tr(es: 'Operador', en: 'Worker')
+              : s.tr(es: 'Soporte', en: 'Support Staff'),
           icon: Icons.badge,
           badgeBg: Colors.amber.shade100,
           badgeFg: Colors.amber.shade900,
@@ -112,12 +122,29 @@ class _ChatConversationScreenState
           bubbleBorder: Colors.amber.shade200,
         ),
       UserRole.customer || UserRole.guest => _RoleBadgeStyle(
-          label: 'Customer',
+          label: s.tr(es: 'Cliente', en: 'Customer'),
           icon: Icons.person,
           badgeBg: theme.colorScheme.secondaryContainer,
           badgeFg: theme.colorScheme.onSecondaryContainer,
           bubbleBg: theme.colorScheme.surfaceContainerHighest,
           bubbleBorder: theme.colorScheme.outlineVariant,
+        ),
+    };
+  }
+
+  String _channelTypeDisplayLabel(ChannelType type, AppStrings s) {
+    return switch (type) {
+      ChannelType.customerStore => s.tr(
+          es: 'Consulta de Cliente',
+          en: 'Customer Inquiry',
+        ),
+      ChannelType.customerDriver => s.tr(
+          es: 'Entrega en Ruta',
+          en: 'Driver Transit',
+        ),
+      ChannelType.internalStaff => s.tr(
+          es: 'Sala del Personal',
+          en: 'Staff Room',
         ),
     };
   }
@@ -132,10 +159,10 @@ class _ChatConversationScreenState
 
   @override
   Widget build(BuildContext context) {
-    final messagesAsync =
-        ref.watch(chatMessagesProvider(widget.channel.id));
+    final messagesAsync = ref.watch(chatMessagesProvider(widget.channel.id));
     final currentRole =
         ref.watch(authStateProvider).valueOrNull ?? UserRole.guest;
+    final s = ref.watch(appStringsProvider);
     final theme = Theme.of(context);
 
     final channelBadgeColor = switch (widget.channel.type) {
@@ -151,7 +178,7 @@ class _ChatConversationScreenState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              widget.channel.title,
+              s.translateChannelTitle(widget.channel.title),
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -169,7 +196,7 @@ class _ChatConversationScreenState
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    widget.channel.type.displayLabel,
+                    _channelTypeDisplayLabel(widget.channel.type, s),
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
@@ -180,7 +207,10 @@ class _ChatConversationScreenState
                 if (widget.channel.orderId != null) ...[
                   const SizedBox(width: 6),
                   Text(
-                    '• Order #${widget.channel.orderId!.split('_').last}',
+                    s.tr(
+                      es: '• Pedido #${widget.channel.orderId!.split('_').last}',
+                      en: '• Order #${widget.channel.orderId!.split('_').last}',
+                    ),
                     style: TextStyle(
                       fontSize: 11,
                       color: theme.colorScheme.onSurfaceVariant,
@@ -191,6 +221,10 @@ class _ChatConversationScreenState
             ),
           ],
         ),
+        actions: const [
+          LanguageToggleButton(),
+          SizedBox(width: 8),
+        ],
       ),
       body: Column(
         children: [
@@ -201,7 +235,10 @@ class _ChatConversationScreenState
                 if (messages.isEmpty) {
                   return Center(
                     child: Text(
-                      'No messages yet. Start the conversation below!',
+                      s.tr(
+                        es: 'Aún no hay mensajes. ¡Inicia la conversación abajo!',
+                        en: 'No messages yet. Start the conversation below!',
+                      ),
                       style: TextStyle(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -220,11 +257,13 @@ class _ChatConversationScreenState
                   itemBuilder: (context, index) {
                     final message = messages[index];
                     final isMine = _isFromCurrentUser(message, currentRole);
-                    final style = _roleBadgeStyle(message.senderRole, theme);
+                    final style =
+                        _roleBadgeStyle(message.senderRole, theme, s);
 
                     return Align(
-                      alignment:
-                          isMine ? Alignment.centerRight : Alignment.centerLeft,
+                      alignment: isMine
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
                           maxWidth: MediaQuery.of(context).size.width * 0.78,
@@ -300,7 +339,7 @@ class _ChatConversationScreenState
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                message.text,
+                                s.translateChatMessage(message.text),
                                 style: TextStyle(
                                   fontSize: 14,
                                   color: theme.colorScheme.onSurface,
@@ -326,8 +365,14 @@ class _ChatConversationScreenState
                 );
               },
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (error, _) =>
-                  Center(child: Text('Unable to load chat: $error')),
+              error: (error, _) => Center(
+                child: Text(
+                  s.tr(
+                    es: 'No se pudo cargar el chat: $error',
+                    en: 'Unable to load chat: $error',
+                  ),
+                ),
+              ),
             ),
           ),
 
@@ -344,7 +389,7 @@ class _ChatConversationScreenState
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
-                children: _defaultQuickActions.map((label) {
+                children: _quickActions(s).map((label) {
                   return Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ActionChip(
@@ -378,7 +423,10 @@ class _ChatConversationScreenState
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _sendMessage(),
                       decoration: InputDecoration(
-                        hintText: 'Write a message...',
+                        hintText: s.tr(
+                          es: 'Escribe un mensaje...',
+                          en: 'Write a message...',
+                        ),
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 16,
                           vertical: 12,
@@ -397,7 +445,7 @@ class _ChatConversationScreenState
                   IconButton.filled(
                     onPressed: _sendMessage,
                     icon: const Icon(Icons.send_rounded),
-                    tooltip: 'Send Message',
+                    tooltip: s.tr(es: 'Enviar Mensaje', en: 'Send Message'),
                   ),
                 ],
               ),
@@ -426,4 +474,3 @@ class _RoleBadgeStyle {
   final Color bubbleBg;
   final Color bubbleBorder;
 }
-

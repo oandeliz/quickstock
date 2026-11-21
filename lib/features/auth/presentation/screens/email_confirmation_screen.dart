@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/auth/data/auth_repository.dart';
+import 'package:quickstock/core/l10n/app_localizations.dart';
+import 'package:quickstock/core/l10n/language_toggle_button.dart';
 
 class EmailConfirmationScreen extends ConsumerStatefulWidget {
   final String email;
@@ -44,6 +46,7 @@ class _EmailConfirmationScreenState
     setState(() => _isLoading = true);
 
     try {
+      final s = ref.read(appStringsProvider);
       final code = _codeController.text.trim();
       final authRepo = ref.read(authRepositoryProvider);
       final res = await authRepo.confirmSignUp(
@@ -67,29 +70,43 @@ class _EmailConfirmationScreenState
           SnackBar(
             content: Text(
               widget.isStoreOwner
-                  ? 'Store verified! Welcome to your Admin Dashboard.'
-                  : 'Email verified successfully! Welcome to QuickStock.',
+                  ? s.tr(
+                      es: '¡Tienda verificada! Bienvenido a tu Panel de Administración.',
+                      en: 'Store verified! Welcome to your Admin Dashboard.',
+                    )
+                  : s.tr(
+                      es: '¡Correo verificado con éxito! Bienvenido a QuickStock.',
+                      en: 'Email verified successfully! Welcome to QuickStock.',
+                    ),
             ),
             backgroundColor: Colors.green,
           ),
         );
 
-        // Pop until we return to the root AuthGatekeeper (which routes Store Owners to AdminDashboardScreen)
         Navigator.of(context).popUntil((route) => route.isFirst);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Confirmation incomplete: ${res.nextStep.signUpStep.name}',
+              s.tr(
+                es: 'Confirmación incompleta: ${res.nextStep.signUpStep.name}',
+                en: 'Confirmation incomplete: ${res.nextStep.signUpStep.name}',
+              ),
             ),
           ),
         );
       }
     } catch (e) {
       if (!mounted) return;
+      final s = ref.read(appStringsProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Verification failed: ${e.toString()}'),
+          content: Text(
+            s.tr(
+              es: 'Error de verificación: ${e.toString()}',
+              en: 'Verification failed: ${e.toString()}',
+            ),
+          ),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
@@ -103,21 +120,33 @@ class _EmailConfirmationScreenState
   Future<void> _resendCode() async {
     setState(() => _isResending = true);
     try {
+      final s = ref.read(appStringsProvider);
       if (Amplify.isConfigured) {
         await Amplify.Auth.resendSignUpCode(username: widget.email);
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Confirmation code resent to ${widget.email}'),
+          content: Text(
+            s.tr(
+              es: 'Código de confirmación reenviado a ${widget.email}',
+              en: 'Confirmation code resent to ${widget.email}',
+            ),
+          ),
           backgroundColor: Colors.blue,
         ),
       );
     } catch (e) {
       if (!mounted) return;
+      final s = ref.read(appStringsProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Failed to resend code: ${e.toString()}'),
+          content: Text(
+            s.tr(
+              es: 'Error al reenviar código: ${e.toString()}',
+              en: 'Failed to resend code: ${e.toString()}',
+            ),
+          ),
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
@@ -131,11 +160,16 @@ class _EmailConfirmationScreenState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Verify Email'),
+        title: Text(s.tr(es: 'Verificar Correo', en: 'Verify Email')),
         centerTitle: true,
+        actions: const [
+          LanguageToggleButton(),
+          SizedBox(width: 8),
+        ],
       ),
       body: SafeArea(
         child: Center(
@@ -162,7 +196,7 @@ class _EmailConfirmationScreenState
                   ),
                   const SizedBox(height: 20),
                   Text(
-                    'Confirm Your Email',
+                    s.tr(es: 'Confirma Tu Correo', en: 'Confirm Your Email'),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.bold,
@@ -170,7 +204,10 @@ class _EmailConfirmationScreenState
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'We sent a 6-digit confirmation code to:\n${widget.email}',
+                    s.tr(
+                      es: 'Enviamos un código de confirmación de 6 dígitos a:\n${widget.email}',
+                      en: 'We sent a 6-digit confirmation code to:\n${widget.email}',
+                    ),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
@@ -193,7 +230,10 @@ class _EmailConfirmationScreenState
                         FilteringTextInputFormatter.digitsOnly,
                       ],
                       decoration: InputDecoration(
-                        labelText: 'Confirmation Code',
+                        labelText: s.tr(
+                          es: 'Código de Confirmación',
+                          en: 'Confirmation Code',
+                        ),
                         hintText: '123456',
                         counterText: '',
                         border: OutlineInputBorder(
@@ -202,7 +242,10 @@ class _EmailConfirmationScreenState
                       ),
                       validator: (value) {
                         if (value == null || value.trim().length != 6) {
-                          return 'Please enter the 6-digit confirmation code';
+                          return s.tr(
+                            es: 'Por favor ingresa el código de confirmación de 6 dígitos',
+                            en: 'Please enter the 6-digit confirmation code',
+                          );
                         }
                         return null;
                       },
@@ -226,9 +269,12 @@ class _EmailConfirmationScreenState
                               color: Colors.white,
                             ),
                           )
-                        : const Text(
-                            'Verify & Complete',
-                            style: TextStyle(
+                        : Text(
+                            s.tr(
+                              es: 'Verificar y Completar',
+                              en: 'Verify & Complete',
+                            ),
+                            style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
@@ -241,8 +287,14 @@ class _EmailConfirmationScreenState
                       icon: const Icon(Icons.refresh, size: 18),
                       label: Text(
                         _isResending
-                            ? 'Resending code...'
-                            : 'Didn\'t receive code? Resend',
+                            ? s.tr(
+                                es: 'Reenviando código...',
+                                en: 'Resending code...',
+                              )
+                            : s.tr(
+                                es: '¿No recibiste el código? Reenviar',
+                                en: 'Didn\'t receive code? Resend',
+                              ),
                       ),
                     ),
                   ),

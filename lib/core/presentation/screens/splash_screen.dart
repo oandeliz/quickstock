@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/auth/data/auth_repository.dart';
 import 'package:quickstock/core/auth/presentation/auth_gatekeeper.dart';
+import 'package:quickstock/core/l10n/app_localizations.dart';
 
 class StoreConfiguration {
   final String storeId;
@@ -104,6 +105,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final s = ref.watch(appStringsProvider);
 
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 450),
@@ -165,7 +167,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'Offline-First Inventory & Instant Delivery',
+                              s.tr(
+                                es: 'Inventario sin Conexión y Entregas al Instante',
+                                en: 'Offline-First Inventory & Instant Delivery',
+                              ),
                               style: theme.textTheme.bodyLarge?.copyWith(
                                 color: Colors.white.withValues(alpha: 0.85),
                                 fontWeight: FontWeight.w500,

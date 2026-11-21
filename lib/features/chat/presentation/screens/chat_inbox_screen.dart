@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/auth/data/auth_repository.dart';
 import 'package:quickstock/core/auth/domain/user_role.dart';
+import 'package:quickstock/core/l10n/app_localizations.dart';
+import 'package:quickstock/core/l10n/language_toggle_button.dart';
 import 'package:quickstock/features/chat/data/chat_repository.dart';
 import 'package:quickstock/features/chat/domain/chat_channel.dart';
 import 'package:quickstock/features/chat/presentation/screens/chat_conversation_screen.dart';
@@ -37,12 +39,18 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
     return role == UserRole.driver || role == UserRole.worker;
   }
 
-  String _formatRelativeTime(DateTime timestamp) {
+  String _formatRelativeTime(DateTime timestamp, AppStrings s) {
     final diff = DateTime.now().difference(timestamp);
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return '${diff.inHours}h ago';
-    return '${diff.inDays}d ago';
+    if (diff.inMinutes < 1) {
+      return s.tr(es: 'Ahora mismo', en: 'Just now');
+    }
+    if (diff.inMinutes < 60) {
+      return s.tr(es: 'hace ${diff.inMinutes}m', en: '${diff.inMinutes}m ago');
+    }
+    if (diff.inHours < 24) {
+      return s.tr(es: 'hace ${diff.inHours}h', en: '${diff.inHours}h ago');
+    }
+    return s.tr(es: 'hace ${diff.inDays}d', en: '${diff.inDays}d ago');
   }
 
   @override
@@ -63,6 +71,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
     final allChannels = ref
         .watch(chatRepositoryProvider)
         .getChannelsForUser(userId, authRole);
+    final s = ref.watch(appStringsProvider);
     final theme = Theme.of(context);
 
     final isMerchantView = _isStoreOwnerOrManager(authRole);
@@ -71,10 +80,22 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
     final String screenTitle = switch (authRole) {
       UserRole.admin ||
       UserRole.manager ||
-      UserRole.support => 'Store Messages Hub',
-      UserRole.driver => 'Driver Transit & Team Chat',
-      UserRole.worker => 'Warehouse & Team Chat',
-      UserRole.customer || UserRole.guest => 'My Store & Order Messages',
+      UserRole.support => s.tr(
+          es: 'Centro de Mensajes de la Tienda',
+          en: 'Store Messages Hub',
+        ),
+      UserRole.driver => s.tr(
+          es: 'Chat de Ruta y Equipo',
+          en: 'Driver Transit & Team Chat',
+        ),
+      UserRole.worker => s.tr(
+          es: 'Chat de Almacén y Equipo',
+          en: 'Warehouse & Team Chat',
+        ),
+      UserRole.customer || UserRole.guest => s.tr(
+          es: 'Mis Mensajes de Tienda y Pedidos',
+          en: 'My Store & Order Messages',
+        ),
     };
 
     return Scaffold(
@@ -83,6 +104,10 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
           screenTitle,
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
+        actions: const [
+          LanguageToggleButton(),
+          SizedBox(width: 8),
+        ],
       ),
       body: Column(
         children: [
@@ -92,21 +117,30 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
               child: SizedBox(
                 width: double.infinity,
                 child: SegmentedButton<int>(
-                  segments: const [
+                  segments: [
                     ButtonSegment<int>(
                       value: 0,
-                      label: Text('Customer Inquiries'),
-                      icon: Icon(Icons.storefront_outlined, size: 18),
+                      label: Text(
+                        s.tr(
+                          es: 'Consultas de Clientes',
+                          en: 'Customer Inquiries',
+                        ),
+                      ),
+                      icon: const Icon(Icons.storefront_outlined, size: 18),
                     ),
                     ButtonSegment<int>(
                       value: 1,
-                      label: Text('Driver Transit'),
-                      icon: Icon(Icons.local_shipping_outlined, size: 18),
+                      label: Text(
+                        s.tr(es: 'Conductores en Ruta', en: 'Driver Transit'),
+                      ),
+                      icon: const Icon(Icons.local_shipping_outlined, size: 18),
                     ),
                     ButtonSegment<int>(
                       value: 2,
-                      label: Text('Staff Room'),
-                      icon: Icon(Icons.groups_outlined, size: 18),
+                      label: Text(
+                        s.tr(es: 'Sala del Personal', en: 'Staff Room'),
+                      ),
+                      icon: const Icon(Icons.groups_outlined, size: 18),
                     ),
                   ],
                   selected: {_selectedStoreSegment},
@@ -138,8 +172,14 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
                   Expanded(
                     child: Text(
                       isDriverWorkerView
-                          ? 'Assigned delivery transit threads & Store Team Room'
-                          : 'Direct inquiries with the store and active delivery drivers',
+                          ? s.tr(
+                              es: 'Conversaciones de entregas asignadas y Sala del Equipo',
+                              en: 'Assigned delivery transit threads & Store Team Room',
+                            )
+                          : s.tr(
+                              es: 'Consultas directas con la tienda y conductores en ruta',
+                              en: 'Direct inquiries with the store and active delivery drivers',
+                            ),
                       style: TextStyle(
                         fontSize: 13,
                         color: theme.colorScheme.onSurfaceVariant,
@@ -156,6 +196,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
               allChannels: allChannels,
               isMerchantView: isMerchantView,
               isDriverWorkerView: isDriverWorkerView,
+              s: s,
             ),
           ),
         ],
@@ -169,7 +210,9 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
                 _openConversation(context, channel);
               },
               icon: const Icon(Icons.support_agent),
-              label: const Text('Message Store'),
+              label: Text(
+                s.tr(es: 'Mensaje a Tienda', en: 'Message Store'),
+              ),
             )
           : null,
     );
@@ -180,6 +223,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
     required List<ChatChannel> allChannels,
     required bool isMerchantView,
     required bool isDriverWorkerView,
+    required AppStrings s,
   }) {
     final List<ChatChannel> displayedChannels;
 
@@ -189,9 +233,8 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
         1 => ChannelType.customerDriver,
         _ => ChannelType.internalStaff,
       };
-      displayedChannels = allChannels
-          .where((c) => c.type == targetType)
-          .toList();
+      displayedChannels =
+          allChannels.where((c) => c.type == targetType).toList();
     } else if (isDriverWorkerView) {
       displayedChannels = allChannels
           .where(
@@ -219,10 +262,16 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
                 color: Theme.of(context).colorScheme.outline,
               ),
               const SizedBox(height: 12),
-              const Text(
-                'No active conversations in this channel view.',
+              Text(
+                s.tr(
+                  es: 'No hay conversaciones activas en este canal.',
+                  en: 'No active conversations in this channel view.',
+                ),
                 textAlign: TextAlign.center,
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 16,
+                ),
               ),
             ],
           ),
@@ -236,12 +285,16 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final channel = displayedChannels[index];
-        return _buildChannelCard(context, channel);
+        return _buildChannelCard(context, channel, s);
       },
     );
   }
 
-  Widget _buildChannelCard(BuildContext context, ChatChannel channel) {
+  Widget _buildChannelCard(
+    BuildContext context,
+    ChatChannel channel,
+    AppStrings s,
+  ) {
     final theme = Theme.of(context);
     final (IconData icon, Color accent) = switch (channel.type) {
       ChannelType.customerStore => (Icons.storefront, Colors.deepPurple),
@@ -260,7 +313,8 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
         ),
       ),
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         onTap: () => _openConversation(context, channel),
         leading: CircleAvatar(
           radius: 24,
@@ -271,7 +325,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
           children: [
             Expanded(
               child: Text(
-                channel.title,
+                s.translateChannelTitle(channel.title),
                 style: TextStyle(
                   fontWeight: channel.unreadCount > 0
                       ? FontWeight.bold
@@ -284,7 +338,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
             ),
             const SizedBox(width: 8),
             Text(
-              _formatRelativeTime(channel.lastUpdated),
+              _formatRelativeTime(channel.lastUpdated, s),
               style: TextStyle(
                 fontSize: 11,
                 color: channel.unreadCount > 0
@@ -303,7 +357,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
             children: [
               Expanded(
                 child: Text(
-                  channel.lastMessage,
+                  s.translateChatMessage(channel.lastMessage),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -345,4 +399,3 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
     );
   }
 }
-
