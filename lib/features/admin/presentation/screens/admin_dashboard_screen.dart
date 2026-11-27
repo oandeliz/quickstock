@@ -223,6 +223,15 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                           ),
                         ),
                         DropdownMenuItem(
+                          value: 'Worker',
+                          child: Text(
+                            s.tr(
+                              es: 'Trabajador de Piso (Worker)',
+                              en: 'Worker',
+                            ),
+                          ),
+                        ),
+                        DropdownMenuItem(
                           value: 'Driver',
                           child: Text(s.tr(es: 'Conductor', en: 'Driver')),
                         ),
