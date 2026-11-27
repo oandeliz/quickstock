@@ -176,6 +176,11 @@ class AuthRepository {
     );
   }
 
+  /// Handles Cognito `confirmSignInWithNewPasswordRequired` challenge for invited staff.
+  Future<void> confirmSignInWithNewPasswordRequired(String newPassword) async {
+    await confirmSignInWithNewPassword(newPassword);
+  }
+
   Future<void> signOut() async {
     _localVerifiedRole = null;
     if (Amplify.isConfigured) {
@@ -251,8 +256,12 @@ class AuthStateNotifier extends AsyncNotifier<UserRole> {
 
   Future<void> confirmSignInWithNewPassword(String newPassword) async {
     final repo = ref.read(authRepositoryProvider);
-    await repo.confirmSignInWithNewPassword(newPassword);
+    await repo.confirmSignInWithNewPasswordRequired(newPassword);
     await refresh();
+  }
+
+  Future<void> confirmSignInWithNewPasswordRequired(String newPassword) async {
+    await confirmSignInWithNewPassword(newPassword);
   }
 
   Future<void> signOut() async {

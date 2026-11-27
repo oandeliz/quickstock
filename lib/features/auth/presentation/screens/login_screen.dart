@@ -178,7 +178,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     if (!dialogFormKey.currentState!.validate()) return;
                     try {
                       final authRepo = ref.read(authRepositoryProvider);
-                      await authRepo.confirmSignInWithNewPassword(
+                      await authRepo.confirmSignInWithNewPasswordRequired(
                         newPasswordController.text,
                       );
                       await ref.read(authStateProvider.notifier).refresh();

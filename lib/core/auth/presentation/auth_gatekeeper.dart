@@ -8,7 +8,7 @@ import 'package:quickstock/features/admin/presentation/screens/admin_dashboard_s
 import 'package:quickstock/features/customer/presentation/screens/customer_storefront_screen.dart';
 import 'package:quickstock/features/delivery/presentation/screens/driver_dashboard_screen.dart';
 import 'package:quickstock/features/navigation/presentation/screens/dev_role_shell.dart';
-import 'package:quickstock/features/warehouse/presentation/screens/warehouse_floor_screen.dart';
+import 'package:quickstock/features/warehouse/presentation/screens/worker_floor_screen.dart';
 
 /// Reactive root gatekeeper that observes [authStateProvider] and renders
 /// the appropriate dashboard screen based on resolved [UserRole].
@@ -166,7 +166,7 @@ class _AuthGatekeeperState extends ConsumerState<AuthGatekeeper> {
           UserRole.customer =>
             const CustomerStorefrontScreen(),
           UserRole.driver => const DriverDashboardScreen(),
-          UserRole.worker => const WarehouseFloorScreen(),
+          UserRole.worker => const WorkerFloorScreen(),
           UserRole.admin ||
           UserRole.manager ||
           UserRole.support =>
