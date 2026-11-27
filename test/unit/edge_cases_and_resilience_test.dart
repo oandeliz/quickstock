@@ -112,6 +112,56 @@ void main() {
     );
 
     test(
+      'ProductVariants: tracks clothing size variants and decrements stock by variantId while syncing parent product total',
+      () async {
+        await db.upsertProduct(
+          ProductsTableCompanion.insert(
+            id: 'prod_jacket_01',
+            title: 'High-Vis Warehouse Work Jacket',
+            price: 64.00,
+            stockCount: 15,
+            isSynced: const Value(true),
+          ),
+        );
+
+        final notifier = container.read(inventoryNotifierProvider.notifier);
+        final varSmallId = await notifier.addProductVariant(
+          productId: 'prod_jacket_01',
+          size: 'S',
+          stockCount: 5,
+          sku: 'JKT-01-S',
+          minThreshold: 3,
+        );
+        final varLargeId = await notifier.addProductVariant(
+          productId: 'prod_jacket_01',
+          size: 'L',
+          stockCount: 10,
+          sku: 'JKT-01-L',
+          minThreshold: 4,
+        );
+
+        // Decrement 2 units from size 'L' by variantId
+        await db.decrementStock(
+          'prod_jacket_01',
+          2,
+          variantId: varLargeId,
+        );
+
+        final variants = await db.getVariantsForProduct('prod_jacket_01');
+        final smallVar = variants.firstWhere((v) => v.id == varSmallId);
+        final largeVar = variants.firstWhere((v) => v.id == varLargeId);
+        expect(smallVar.stockCount, 5);
+        expect(largeVar.stockCount, 8);
+
+        // Parent product aggregate stockCount is automatically updated to 5 + 8 = 13
+        final parent = await (db.select(db.productsTable)
+              ..where((t) => t.id.equals('prod_jacket_01')))
+            .getSingle();
+        expect(parent.stockCount, 13);
+      },
+    );
+
+    test(
       'Finding 3: Offline-first InventoryRepository.updateStock persists updated stock locally with isSynced=false when cloud is unreachable',
       () async {
         await db.upsertProduct(

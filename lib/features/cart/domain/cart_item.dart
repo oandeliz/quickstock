@@ -2,6 +2,8 @@ import 'package:quickstock/core/database/app_database.dart';
 
 class CartItem {
   final String productId;
+  final String? variantId;
+  final String? size;
   final String name;
   final double unitPrice;
   final int quantity;
@@ -11,6 +13,8 @@ class CartItem {
 
   CartItem({
     String? productId,
+    this.variantId,
+    this.size,
     String? name,
     double? unitPrice,
     required this.quantity,
@@ -21,6 +25,10 @@ class CartItem {
         productId = productId ?? product?.id ?? '',
         name = name ?? product?.title ?? '',
         unitPrice = unitPrice ?? product?.price ?? 0.0;
+
+  /// Unique cart line identifier combining [variantId] (when present) or [productId].
+  String get cartLineKey =>
+      (variantId != null && variantId!.isNotEmpty) ? variantId! : productId;
 
   ProductsTableData get product =>
       _productData ??
@@ -38,6 +46,8 @@ class CartItem {
 
   CartItem copyWith({
     String? productId,
+    String? variantId,
+    String? size,
     String? name,
     double? unitPrice,
     int? quantity,
@@ -47,6 +57,8 @@ class CartItem {
   }) {
     return CartItem(
       productId: productId ?? this.productId,
+      variantId: variantId ?? this.variantId,
+      size: size ?? this.size,
       name: name ?? this.name,
       unitPrice: unitPrice ?? this.unitPrice,
       quantity: quantity ?? this.quantity,
@@ -56,4 +68,3 @@ class CartItem {
     );
   }
 }
-

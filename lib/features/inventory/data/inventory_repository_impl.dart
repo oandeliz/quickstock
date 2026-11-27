@@ -5,6 +5,7 @@ import 'package:quickstock/core/database/app_database.dart';
 import 'package:quickstock/features/inventory/domain/inventory_repository.dart';
 
 class InventoryRepositoryImpl implements InventoryRepository {
+  static int _variantSequence = 0;
   final AppDatabase _db;
 
   InventoryRepositoryImpl(this._db);
@@ -12,6 +13,16 @@ class InventoryRepositoryImpl implements InventoryRepository {
   @override
   Stream<List<ProductsTableData>> watchProducts() {
     return _db.watchAllProducts();
+  }
+
+  @override
+  Stream<List<ProductVariant>> watchProductVariants() {
+    return _db.watchAllProductVariants();
+  }
+
+  @override
+  Stream<List<ProductVariant>> watchVariantsForProduct(String productId) {
+    return _db.watchVariantsForProduct(productId);
   }
 
   @override
@@ -30,14 +41,14 @@ class InventoryRepositoryImpl implements InventoryRepository {
           }
         }
       ''';
-      
+
       final request = GraphQLRequest<String>(document: graphQLDocument);
       final response = await Amplify.API.query(request: request).response;
-      
+
       if (response.data != null) {
         final Map<String, dynamic> data = jsonDecode(response.data!);
         final items = data['listProducts']?['items'] as List<dynamic>?;
-        
+
         if (items != null) {
           for (final item in items) {
             final product = ProductsTableCompanion(
@@ -58,18 +69,67 @@ class InventoryRepositoryImpl implements InventoryRepository {
   }
 
   @override
-  Future<void> updateStock(String productId, int newCount) async {
+  Future<void> updateVariantStock(String variantId, int newCount) async {
+    await _db.updateVariantStock(variantId, newCount);
+  }
+
+  @override
+  Future<void> decrementVariantStock(String variantId, int quantity) async {
+    await _db.decrementVariantStock(variantId, quantity);
+  }
+
+  @override
+  Future<String> addProductVariant({
+    required String productId,
+    required String size,
+    required int stockCount,
+    required String sku,
+    int minThreshold = 5,
+  }) async {
+    final variantId =
+        'var_${DateTime.now().microsecondsSinceEpoch}_${++_variantSequence}';
+    await _db.upsertProductVariant(
+      ProductVariantsCompanion.insert(
+        id: variantId,
+        productId: productId,
+        size: size,
+        stockCount: stockCount,
+        minThreshold: Value(minThreshold),
+        sku: sku,
+      ),
+    );
+    await _db.updateVariantStock(variantId, stockCount);
+    return variantId;
+  }
+
+  @override
+  Future<void> updateStock(
+    String productId,
+    int newCount, {
+    String? variantId,
+  }) async {
+    if (variantId != null && variantId.isNotEmpty) {
+      await _db.updateVariantStock(variantId, newCount);
+    }
+
     try {
       final productData = await (_db.select(_db.productsTable)
             ..where((t) => t.id.equals(productId)))
-          .getSingle();
-          
+          .getSingleOrNull();
+
+      if (productData == null) return;
+
+      final targetCount =
+          variantId != null ? productData.stockCount : newCount;
+
       // Update Drift first with isSynced = false
       await _db.upsertProduct(
-        productData.copyWith(
-          stockCount: newCount,
-          isSynced: false,
-        ).toCompanion(false),
+        productData
+            .copyWith(
+              stockCount: targetCount,
+              isSynced: false,
+            )
+            .toCompanion(false),
       );
 
       // Attempt an Amplify API mutation
@@ -80,23 +140,25 @@ class InventoryRepositoryImpl implements InventoryRepository {
           }
         }
       ''';
-      
+
       final request = GraphQLRequest<String>(
         document: mutationDocument,
         variables: {
           'id': productId,
-          'stockCount': newCount,
+          'stockCount': targetCount,
         },
       );
-      
+
       await Amplify.API.mutate(request: request).response;
 
       // If successful, toggle isSynced = true
       await _db.upsertProduct(
-        productData.copyWith(
-          stockCount: newCount,
-          isSynced: true,
-        ).toCompanion(false),
+        productData
+            .copyWith(
+              stockCount: targetCount,
+              isSynced: true,
+            )
+            .toCompanion(false),
       );
     } catch (e) {
       safePrint('Error updating stock on cloud: \$e');

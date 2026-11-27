@@ -1,1 +1,1 @@
-// Superseded by lib/features/cart/presentation/providers/cart_notifier.dart
+// Retained for backward compatibility; cart providers now reside in lib/features/cart/.

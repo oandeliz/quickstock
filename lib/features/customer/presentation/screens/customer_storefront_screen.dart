@@ -138,131 +138,209 @@ class CustomerStorefrontScreen extends ConsumerWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade400,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Container(
-                      width: 64,
-                      height: 64,
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Icon(
-                        Icons.inventory_2,
-                        size: 34,
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            displayTitle,
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
+        String? selectedVariantId;
+        return Consumer(
+          builder: (sheetContext, sheetRef, _) {
+            final variants = sheetRef
+                    .watch(productVariantsByProductProvider(product.id))
+                    .valueOrNull ??
+                const <ProductVariant>[];
+            ProductVariant? activeVariant;
+            if (variants.isNotEmpty) {
+              activeVariant = variants.firstWhere(
+                (v) => v.id == selectedVariantId,
+                orElse: () => variants.first,
+              );
+            }
+            final effectiveStock =
+                activeVariant?.stockCount ?? product.stockCount;
+            final effectiveOutOfStock = effectiveStock <= 0 || isOutOfStock;
+
+            return StatefulBuilder(
+              builder: (sheetContext, setSheetState) {
+                return SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 40,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: Colors.grey.shade400,
+                              borderRadius: BorderRadius.circular(2),
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            s.tr(
-                              es: '\$${product.price.toStringAsFixed(2)} • ${product.stockCount} disponibles',
-                              en: '\$${product.price.toStringAsFixed(2)} • ${product.stockCount} in stock',
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            Container(
+                              width: 64,
+                              height: 64,
+                              decoration: BoxDecoration(
+                                color:
+                                    theme.colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Icon(
+                                Icons.inventory_2,
+                                size: 34,
+                                color: theme.colorScheme.primary,
+                              ),
                             ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    displayTitle,
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    s.tr(
+                                      es: '\$${product.price.toStringAsFixed(2)} • $effectiveStock disponibles',
+                                      en: '\$${product.price.toStringAsFixed(2)} • $effectiveStock in stock',
+                                    ),
+                                    style: TextStyle(
+                                      color: theme.colorScheme.primary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (displayDesc != null &&
+                            displayDesc.trim().isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            displayDesc,
                             style: TextStyle(
-                              color: theme.colorScheme.primary,
-                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],
-                      ),
-                    ),
-                  ],
-                ),
-                if (displayDesc != null && displayDesc.trim().isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    displayDesc,
-                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-                  ),
-                ],
-                const SizedBox(height: 20),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          _openStoreChat(
-                            context,
-                            ref,
-                            productTitle: displayTitle,
-                          );
-                        },
-                        icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                        label: Text(
-                          s.tr(es: 'Mensaje a Tienda', en: 'Message Store'),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: isOutOfStock
-                            ? null
-                            : () {
-                                ref
-                                    .read(cartNotifierProvider.notifier)
-                                    .addItem(product);
-                                Navigator.pop(sheetContext);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      s.tr(
-                                        es: '¡$displayTitle agregado al carrito!',
-                                        en: '${product.title} added to cart!',
-                                      ),
-                                    ),
+                        if (variants.isNotEmpty) ...[
+                          const SizedBox(height: 14),
+                          Text(
+                            s.tr(es: 'Talla / Variante', en: 'Size / Variant'),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            children: variants.map((variant) {
+                              final isSelected = activeVariant?.id == variant.id;
+                              return ChoiceChip(
+                                label: Text(
+                                  '${variant.size} (${variant.stockCount})',
+                                ),
+                                selected: isSelected,
+                                onSelected: (_) {
+                                  setSheetState(() {
+                                    selectedVariantId = variant.id;
+                                  });
+                                },
+                              );
+                            }).toList(),
+                          ),
+                        ],
+                        const SizedBox(height: 20),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () {
+                                  Navigator.pop(sheetContext);
+                                  _openStoreChat(
+                                    context,
+                                    ref,
+                                    productTitle: displayTitle,
+                                  );
+                                },
+                                icon: const Icon(
+                                  Icons.chat_bubble_outline,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  s.tr(
+                                    es: 'Mensaje a Tienda',
+                                    en: 'Message Store',
                                   ),
-                                );
-                              },
-                        icon: const Icon(Icons.add_shopping_cart, size: 18),
-                        label: Text(
-                          s.tr(es: 'Agregar al Carrito', en: 'Add to Cart'),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: effectiveOutOfStock
+                                    ? null
+                                    : () {
+                                        ref
+                                            .read(
+                                              cartNotifierProvider.notifier,
+                                            )
+                                            .addItem(
+                                              product,
+                                              variant: activeVariant,
+                                            );
+                                        Navigator.pop(sheetContext);
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              s.tr(
+                                                es: '¡$displayTitle agregado al carrito!',
+                                                en: '${product.title} added to cart!',
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                icon: const Icon(
+                                  Icons.add_shopping_cart,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  s.tr(
+                                    es: 'Agregar al Carrito',
+                                    en: 'Add to Cart',
+                                  ),
+                                ),
+                                style: FilledButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                        ),
-                      ),
+                      ],
                     ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+                  ),
+                );
+              },
+            );
+          },
         );
       },
     );

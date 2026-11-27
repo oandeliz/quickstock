@@ -6,16 +6,28 @@ class CartNotifier extends Notifier<List<CartItem>> {
   @override
   List<CartItem> build() => const [];
 
-  /// Accepts either a [CartItem] or a [ProductsTableData] catalog product.
+  /// Accepts either a [CartItem] or a [ProductsTableData] catalog product,
+  /// optionally paired with a clothing size [variant] or [variantId]/[size].
   void addItem(
     Object itemOrProduct, {
+    ProductVariant? variant,
+    String? variantId,
+    String? size,
     String? imageUrl,
     String storeId = 'store_default',
   }) {
+    final resolvedVariantId = variant?.id ?? variantId;
+    final resolvedSize = variant?.size ?? size;
+
     final CartItem incoming = switch (itemOrProduct) {
-      CartItem item => item,
+      CartItem item => item.copyWith(
+          variantId: resolvedVariantId ?? item.variantId,
+          size: resolvedSize ?? item.size,
+        ),
       ProductsTableData product => CartItem(
           productId: product.id,
+          variantId: resolvedVariantId,
+          size: resolvedSize,
           name: product.title,
           unitPrice: product.price,
           quantity: 1,
@@ -30,8 +42,9 @@ class CartNotifier extends Notifier<List<CartItem>> {
         ),
     };
 
-    final existingIndex =
-        state.indexWhere((item) => item.productId == incoming.productId);
+    final existingIndex = state.indexWhere(
+      (item) => item.cartLineKey == incoming.cartLineKey,
+    );
     if (existingIndex >= 0) {
       final updated = List<CartItem>.from(state);
       updated[existingIndex] = updated[existingIndex].copyWith(
@@ -44,26 +57,61 @@ class CartNotifier extends Notifier<List<CartItem>> {
   }
 
   /// Backward-compatible alias for [addItem].
-  void addProduct(ProductsTableData product) {
-    addItem(product);
+  void addProduct(
+    ProductsTableData product, {
+    ProductVariant? variant,
+    String? variantId,
+    String? size,
+  }) {
+    addItem(
+      product,
+      variant: variant,
+      variantId: variantId,
+      size: size,
+    );
   }
 
-  void removeItem(String productId) {
-    state = state.where((item) => item.productId != productId).toList();
+  void removeItem(String productIdOrVariantId, {String? variantId}) {
+    final targetKey =
+        (variantId != null && variantId.isNotEmpty)
+            ? variantId
+            : productIdOrVariantId;
+    state = state
+        .where(
+          (item) =>
+              item.cartLineKey != targetKey &&
+              item.productId != targetKey &&
+              item.variantId != targetKey,
+        )
+        .toList();
   }
 
-  /// Adjusts an item's quantity by [delta] (e.g. `+1` or `-1`).
+  /// Adjusts an item's quantity by [delta] (e.g. `+1` or `-1`), matching by
+  /// [variantId] or [productIdOrVariantId].
   /// Removes the item from the cart if the resulting quantity is `<= 0`.
-  void updateQuantity(String productId, int delta) {
-    final existingIndex =
-        state.indexWhere((item) => item.productId == productId);
+  void updateQuantity(
+    String productIdOrVariantId,
+    int delta, {
+    String? variantId,
+  }) {
+    final targetKey =
+        (variantId != null && variantId.isNotEmpty)
+            ? variantId
+            : productIdOrVariantId;
+    final existingIndex = state.indexWhere(
+      (item) =>
+          item.cartLineKey == targetKey ||
+          item.variantId == targetKey ||
+          item.productId == targetKey,
+    );
     if (existingIndex < 0) return;
 
     final currentQty = state[existingIndex].quantity;
     final nextQty = currentQty + delta;
 
     if (nextQty <= 0) {
-      removeItem(productId);
+      final updated = List<CartItem>.from(state)..removeAt(existingIndex);
+      state = updated;
       return;
     }
 

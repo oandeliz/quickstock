@@ -56,7 +56,11 @@ class _CartSheetState extends ConsumerState<CartSheet> {
 
       for (final item in cartItems) {
         try {
-          await db.decrementStock(item.productId, item.quantity);
+          await db.decrementStock(
+            item.productId,
+            item.quantity,
+            variantId: item.variantId,
+          );
         } catch (_) {
           // Stock decrement is best-effort if item was added outside catalog
         }
@@ -315,7 +319,10 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            displayName,
+                                            item.size != null &&
+                                                    item.size!.isNotEmpty
+                                                ? '$displayName (${item.size})'
+                                                : displayName,
                                             style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 15,
@@ -351,8 +358,9 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                                           ),
                                           onPressed: () {
                                             cartNotifier.updateQuantity(
-                                              item.productId,
+                                              item.cartLineKey,
                                               -1,
+                                              variantId: item.variantId,
                                             );
                                           },
                                         ),
@@ -373,8 +381,9 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                                           ),
                                           onPressed: () {
                                             cartNotifier.updateQuantity(
-                                              item.productId,
+                                              item.cartLineKey,
                                               1,
+                                              variantId: item.variantId,
                                             );
                                           },
                                         ),
@@ -389,7 +398,8 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                                           ),
                                           onPressed: () {
                                             cartNotifier.removeItem(
-                                              item.productId,
+                                              item.cartLineKey,
+                                              variantId: item.variantId,
                                             );
                                           },
                                         ),
