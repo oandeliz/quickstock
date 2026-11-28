@@ -5,7 +5,9 @@ import 'package:quickstock/core/database/app_database.dart';
 import 'package:quickstock/core/l10n/app_localizations.dart';
 import 'package:quickstock/core/l10n/language_toggle_button.dart';
 import 'package:quickstock/features/inventory/presentation/providers/inventory_notifier.dart';
+import 'package:quickstock/features/inventory/presentation/widgets/product_media_thumbnail.dart';
 import 'package:quickstock/features/orders/presentation/providers/order_notifier.dart';
+import 'package:quickstock/features/settings/presentation/screens/settings_screen.dart';
 
 typedef WarehouseFloorScreen = WorkerFloorScreen;
 
@@ -216,6 +218,17 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
               );
             },
           ),
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: s.tr(es: 'Configuración', en: 'Settings'),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const SettingsScreen(),
+                ),
+              );
+            },
+          ),
           const SizedBox(width: 8),
         ],
         bottom: TabBar(
@@ -253,6 +266,8 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
     final filtered = ref.watch(filteredProductsProvider);
     final allVariants =
         ref.watch(productVariantsProvider).valueOrNull ?? const [];
+    final mediaMap =
+        ref.watch(productMediaMapProvider).valueOrNull ?? const {};
 
     return Column(
       children: [
@@ -291,6 +306,7 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
                       const SizedBox(height: 8),
                   itemBuilder: (context, index) {
                     final item = filtered[index];
+                    final itemMedia = mediaMap[item.id];
                     final itemVariants = allVariants
                         .where((v) => v.productId == item.id)
                         .toList();
@@ -321,17 +337,13 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
                           children: [
                             Row(
                               children: [
-                                Container(
+                                ProductMediaThumbnail(
+                                  mediaUrl: itemMedia?.mediaUrl,
+                                  mediaType: itemMedia?.mediaType ?? 'image',
                                   width: 60,
                                   height: 60,
-                                  decoration: BoxDecoration(
-                                    color: Colors.grey.shade200,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: const Icon(
-                                    Icons.inventory_2,
-                                    color: Colors.grey,
-                                  ),
+                                  borderRadius: 8,
+                                  iconSize: 28,
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(

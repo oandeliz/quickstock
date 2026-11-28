@@ -1,14 +1,23 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:quickstock/core/auth/domain/user_role.dart';
 import 'package:quickstock/core/l10n/app_localizations.dart';
 import 'package:quickstock/core/l10n/language_toggle_button.dart';
 import 'package:quickstock/features/admin/data/team_invitation_service.dart';
 import 'package:quickstock/features/chat/data/chat_repository.dart';
 import 'package:quickstock/features/chat/presentation/screens/chat_inbox_screen.dart';
+import 'package:quickstock/features/customer/presentation/screens/customer_storefront_screen.dart';
+import 'package:quickstock/features/delivery/presentation/screens/driver_dashboard_screen.dart';
 import 'package:quickstock/features/inventory/presentation/providers/inventory_notifier.dart';
+import 'package:quickstock/features/inventory/presentation/widgets/product_media_thumbnail.dart';
 import 'package:quickstock/features/orders/presentation/providers/order_notifier.dart';
+import 'package:quickstock/features/settings/presentation/providers/store_profile_provider.dart';
+import 'package:quickstock/features/settings/presentation/screens/settings_screen.dart';
+import 'package:quickstock/features/warehouse/presentation/screens/worker_floor_screen.dart';
 
 class AdminDashboardScreen extends ConsumerStatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -19,12 +28,30 @@ class AdminDashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(storeProfileProvider.notifier).syncFromCognito();
+    });
+  }
+
   void _showAddProductModal(BuildContext context, AppStrings s) {
     final titleCtrl = TextEditingController();
     final skuCtrl = TextEditingController();
     final priceCtrl = TextEditingController();
     final stockCtrl = TextEditingController();
     final descCtrl = TextEditingController();
+    final sizeSCtrl = TextEditingController();
+    final sizeMCtrl = TextEditingController();
+    final sizeLCtrl = TextEditingController();
+    final sizeXLCtrl = TextEditingController();
+    final mediaUrlCtrl = TextEditingController();
+    String? pickedMediaDataUri;
+    String selectedMediaType = 'image';
+    String? pickedFileName;
+    final picker = ImagePicker();
 
     showModalBottomSheet(
       context: context,
@@ -33,27 +60,240 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (context) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(context).viewInsets.bottom,
-            left: 20,
-            right: 20,
-            top: 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                s.tr(es: 'Agregar Nuevo Producto', en: 'Add New Product'),
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            Future<void> pickPhoto(ImageSource source) async {
+              try {
+                final XFile? file = await picker.pickImage(
+                  source: source,
+                  maxWidth: 900,
+                  maxHeight: 900,
+                  imageQuality: 78,
+                );
+                if (file == null) return;
+                final bytes = await file.readAsBytes();
+                final base64Str = base64Encode(bytes);
+                setModalState(() {
+                  pickedMediaDataUri = 'data:image/jpeg;base64,$base64Str';
+                  selectedMediaType = 'image';
+                  pickedFileName = file.name;
+                  mediaUrlCtrl.clear();
+                });
+              } catch (e) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      s.tr(
+                        es: 'No se pudo abrir la galería/cámara: $e',
+                        en: 'Could not open gallery/camera: $e',
+                      ),
+                    ),
+                  ),
+                );
+              }
+            }
+
+            Future<void> pickVideo() async {
+              try {
+                final XFile? file = await picker.pickVideo(
+                  source: ImageSource.gallery,
+                  maxDuration: const Duration(seconds: 30),
+                );
+                if (file == null) return;
+                setModalState(() {
+                  pickedMediaDataUri =
+                      file.path.isNotEmpty ? file.path : 'data:video/mp4;name=${file.name}';
+                  selectedMediaType = 'video';
+                  pickedFileName = file.name;
+                  mediaUrlCtrl.clear();
+                });
+              } catch (e) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      s.tr(
+                        es: 'No se pudo seleccionar el video: $e',
+                        en: 'Could not select video: $e',
+                      ),
+                    ),
+                  ),
+                );
+              }
+            }
+
+            final effectiveMediaUrl = pickedMediaDataUri ??
+                (mediaUrlCtrl.text.trim().isNotEmpty
+                    ? mediaUrlCtrl.text.trim()
+                    : null);
+
+            return SingleChildScrollView(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(context).viewInsets.bottom,
+                left: 20,
+                right: 20,
+                top: 24,
               ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: titleCtrl,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    s.tr(es: 'Agregar Nuevo Producto', en: 'Add New Product'),
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Photo & Video Picker Section
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.deepPurple.withValues(alpha: 0.05),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Colors.deepPurple.withValues(alpha: 0.2),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            if (effectiveMediaUrl != null) ...[
+                              ProductMediaThumbnail(
+                                mediaUrl: effectiveMediaUrl,
+                                mediaType: selectedMediaType,
+                                width: 64,
+                                height: 64,
+                                borderRadius: 10,
+                                iconSize: 28,
+                              ),
+                              const SizedBox(width: 12),
+                            ],
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    s.tr(
+                                      es: 'Foto o Video del Producto',
+                                      en: 'Product Photo or Video',
+                                    ),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    pickedFileName != null
+                                        ? '${selectedMediaType == "video" ? "🎥" : "📷"} $pickedFileName'
+                                        : s.tr(
+                                            es: 'Sube una foto/video desde tu galería o pega un enlace',
+                                            en: 'Upload a photo/video from gallery or paste a link',
+                                          ),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.grey.shade700,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (effectiveMediaUrl != null)
+                              IconButton(
+                                icon: const Icon(Icons.close, size: 18),
+                                tooltip: s.tr(
+                                  es: 'Quitar archivo',
+                                  en: 'Remove media',
+                                ),
+                                onPressed: () {
+                                  setModalState(() {
+                                    pickedMediaDataUri = null;
+                                    pickedFileName = null;
+                                    selectedMediaType = 'image';
+                                    mediaUrlCtrl.clear();
+                                  });
+                                },
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: () => pickPhoto(ImageSource.gallery),
+                              icon: const Icon(
+                                Icons.photo_library_outlined,
+                                size: 16,
+                              ),
+                              label: Text(
+                                s.tr(es: 'Subir Foto', en: 'Pick Photo'),
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () => pickPhoto(ImageSource.camera),
+                              icon: const Icon(
+                                Icons.camera_alt_outlined,
+                                size: 16,
+                              ),
+                              label: Text(
+                                s.tr(es: 'Cámara', en: 'Camera'),
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: pickVideo,
+                              icon: const Icon(
+                                Icons.videocam_outlined,
+                                size: 16,
+                              ),
+                              label: Text(
+                                s.tr(es: 'Subir Video', en: 'Pick Video'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: mediaUrlCtrl,
+                          onChanged: (val) {
+                            setModalState(() {
+                              if (val.trim().isNotEmpty) {
+                                pickedMediaDataUri = null;
+                                pickedFileName = null;
+                                final lower = val.trim().toLowerCase();
+                                selectedMediaType = (lower.endsWith('.mp4') ||
+                                        lower.endsWith('.mov') ||
+                                        lower.endsWith('.webm'))
+                                    ? 'video'
+                                    : 'image';
+                              }
+                            });
+                          },
+                          decoration: InputDecoration(
+                            labelText: s.tr(
+                              es: 'O pegar URL de Imagen / Video (https://...)',
+                              en: 'Or paste Image / Video URL (https://...)',
+                            ),
+                            prefixIcon: const Icon(Icons.link, size: 18),
+                            isDense: true,
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: titleCtrl,
                 decoration: InputDecoration(
                   labelText: s.tr(
                     es: 'Nombre del Producto',
@@ -105,6 +345,46 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 ],
               ),
               const SizedBox(height: 12),
+              Text(
+                s.tr(
+                  es: 'Tallas de Ropa (Opcional - S, M, L, XL)',
+                  en: 'Clothing Size Stock (Optional - S, M, L, XL)',
+                ),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  for (final (label, ctrl) in [
+                    ('S', sizeSCtrl),
+                    ('M', sizeMCtrl),
+                    ('L', sizeLCtrl),
+                    ('XL', sizeXLCtrl),
+                  ]) ...[
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: TextField(
+                          controller: ctrl,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          decoration: InputDecoration(
+                            labelText: label,
+                            isDense: true,
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 12),
               TextField(
                 controller: descCtrl,
                 maxLines: 2,
@@ -115,31 +395,73 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               ),
               const SizedBox(height: 24),
               FilledButton.icon(
-                onPressed: () {
+                onPressed: () async {
                   final title = titleCtrl.text.trim();
-                  final price = double.tryParse(priceCtrl.text) ?? 0.0;
-                  final stock = int.tryParse(stockCtrl.text) ?? 0;
+                  final sku = skuCtrl.text.trim();
+                  final price = double.tryParse(priceCtrl.text.trim()) ?? 0.0;
+                  final stock = int.tryParse(stockCtrl.text.trim()) ?? 0;
                   final desc = descCtrl.text.trim();
 
-                  if (title.isNotEmpty) {
-                    ref.read(inventoryNotifierProvider.notifier).addNewProduct(
-                          title: title,
-                          price: price,
-                          stockCount: stock,
-                          description: desc.isEmpty ? null : desc,
-                        );
-                    Navigator.pop(context);
+                  if (title.isEmpty) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
                           s.tr(
-                            es: '$title agregado al catálogo.',
-                            en: '$title added to catalog.',
+                            es: 'Por favor ingresa el nombre del producto o prenda.',
+                            en: 'Please enter the product or clothing title.',
                           ),
                         ),
                       ),
                     );
+                    return;
                   }
+
+                  final Map<String, int> sizeVariants = {};
+                  for (final (label, ctrl) in [
+                    ('S', sizeSCtrl),
+                    ('M', sizeMCtrl),
+                    ('L', sizeLCtrl),
+                    ('XL', sizeXLCtrl),
+                  ]) {
+                    final raw = ctrl.text.trim();
+                    final count = int.tryParse(raw);
+                    if (count != null && count >= 0 && raw.isNotEmpty) {
+                      sizeVariants[label] = count;
+                    }
+                  }
+
+                  final effectiveStock =
+                      sizeVariants.isNotEmpty
+                          ? sizeVariants.values.fold<int>(0, (a, b) => a + b)
+                          : (stock > 0 ? stock : 1);
+
+                  await ref
+                      .read(inventoryNotifierProvider.notifier)
+                      .addNewProduct(
+                        title: title,
+                        sku: sku.isEmpty ? null : sku,
+                        price: price,
+                        stockCount: effectiveStock,
+                        description: desc.isEmpty ? null : desc,
+                        mediaUrl: effectiveMediaUrl,
+                        mediaType: selectedMediaType,
+                        sizeVariants:
+                            sizeVariants.isEmpty ? null : sizeVariants,
+                      );
+
+                  if (!context.mounted) return;
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        s.tr(
+                          es: '¡$title agregado al catálogo de tu tienda!',
+                          en: '$title added to your store catalog!',
+                        ),
+                      ),
+                      backgroundColor: Colors.green,
+                    ),
+                  );
                 },
                 icon: const Icon(Icons.add),
                 label: Text(
@@ -152,6 +474,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               const SizedBox(height: 24),
             ],
           ),
+        );
+          },
         );
       },
     );
@@ -336,6 +660,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final productsAsync = ref.watch(inventoryNotifierProvider);
+    final mediaMap =
+        ref.watch(productMediaMapProvider).valueOrNull ?? const {};
     final lowStock = ref.watch(lowStockProductsProvider);
     final ordersAsync = ref.watch(orderNotifierProvider);
     final teamMembers = ref.watch(teamMembersProvider);
@@ -353,6 +679,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
 
     final pendingDeliveries = ordersAsync.valueOrNull?.length ?? 0;
     final unreadMessages = ref.watch(unreadChatCountProvider);
+    final storeProfile = ref.watch(storeProfileProvider);
 
     void openStoreMessages() {
       Navigator.of(context).push(
@@ -362,17 +689,49 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       );
     }
 
+    void openSettings() {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => const SettingsScreen(),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
       appBar: AppBar(
-        title: Text(
-          s.tr(es: 'Panel de Administración', en: 'Admin Dashboard'),
-          style: const TextStyle(fontWeight: FontWeight.bold),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              s.tr(es: 'Panel de Administración', en: 'Admin Dashboard'),
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+            ),
+            if (storeProfile.hasCustomStoreName)
+              Text(
+                storeProfile.storeName,
+                style: const TextStyle(fontSize: 12, color: Colors.white70),
+              ),
+          ],
         ),
         backgroundColor: Colors.deepPurple.shade900,
         foregroundColor: Colors.white,
         actions: [
           const LanguageToggleButton(lightForeground: true),
+          IconButton(
+            tooltip: s.tr(
+              es: 'Ver Tienda como Cliente',
+              en: 'View Customer Storefront',
+            ),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const CustomerStorefrontScreen(),
+                ),
+              );
+            },
+            icon: const Icon(Icons.shopping_bag_outlined),
+          ),
           IconButton(
             tooltip: s.tr(es: 'Mensajes de la Tienda', en: 'Store Messages'),
             onPressed: openStoreMessages,
@@ -381,6 +740,11 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               label: Text('$unreadMessages'),
               child: const Icon(Icons.forum_outlined),
             ),
+          ),
+          IconButton(
+            tooltip: s.tr(es: 'Configuración y Tienda', en: 'Settings & Store'),
+            onPressed: openSettings,
+            icon: const Icon(Icons.settings_outlined),
           ),
           const SizedBox(width: 8),
         ],
@@ -403,6 +767,178 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Store Profile & Quick Navigation Card
+            Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(
+                  color: Colors.deepPurple.withValues(alpha: 0.25),
+                ),
+              ),
+              color: Colors.deepPurple.withValues(alpha: 0.05),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 22,
+                          backgroundColor: Colors.deepPurple.shade800,
+                          child: const Icon(
+                            Icons.storefront,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                storeProfile.hasCustomStoreName
+                                    ? storeProfile.storeName
+                                    : s.tr(
+                                        es: 'Mi Tienda en QuickStock',
+                                        en: 'My QuickStock Store',
+                                      ),
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                storeProfile.hasBusinessAddress
+                                    ? '📍 ${storeProfile.businessAddress}'
+                                    : s.tr(
+                                        es: 'Toca "Editar Tienda" para agregar nombre y dirección pública',
+                                        en: 'Tap "Edit Store" to set your public store name & address',
+                                      ),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.grey.shade700,
+                                ),
+                              ),
+                              if (storeProfile.ownerName.isNotEmpty ||
+                                  storeProfile.ownerEmail.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    [
+                                      if (storeProfile.ownerName.isNotEmpty)
+                                        storeProfile.ownerName,
+                                      if (storeProfile.ownerEmail.isNotEmpty)
+                                        storeProfile.ownerEmail,
+                                    ].join(' • '),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.deepPurple.shade700,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: openSettings,
+                          icon: const Icon(Icons.edit_outlined, size: 16),
+                          label: Text(
+                            s.tr(es: 'Editar Tienda', en: 'Edit Store'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    const Divider(height: 1),
+                    const SizedBox(height: 10),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          FilledButton.icon(
+                            onPressed: () => _showAddProductModal(context, s),
+                            icon: const Icon(Icons.add_box_outlined, size: 16),
+                            label: Text(
+                              s.tr(
+                                es: 'Publicar Prenda / Producto',
+                                en: 'Post Clothing / Item',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton.tonalIcon(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      const CustomerStorefrontScreen(),
+                                ),
+                              );
+                            },
+                            icon: const Icon(
+                              Icons.visibility_outlined,
+                              size: 16,
+                            ),
+                            label: Text(
+                              s.tr(
+                                es: 'Ver Tienda Pública',
+                                en: 'View Public Storefront',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton.tonalIcon(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const WorkerFloorScreen(),
+                                ),
+                              );
+                            },
+                            icon: const Icon(
+                              Icons.warehouse_outlined,
+                              size: 16,
+                            ),
+                            label: Text(
+                              s.tr(
+                                es: 'Inventario y Tallas',
+                                en: 'Inventory & Sizes',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton.tonalIcon(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      const DriverDashboardScreen(),
+                                ),
+                              );
+                            },
+                            icon: const Icon(
+                              Icons.local_shipping_outlined,
+                              size: 16,
+                            ),
+                            label: Text(
+                              s.tr(
+                                es: 'Panel de Entregas',
+                                en: 'Deliveries View',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
             Text(
               s.tr(es: 'Métricas del Negocio', en: 'Business Metrics'),
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
@@ -471,41 +1007,83 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    Icons.inventory_2,
-                    color: theme.colorScheme.onPrimaryContainer,
-                  ),
-                ),
-                title: Text(
-                  s.tr(es: 'Ver Catálogo Completo', en: 'View Full Catalog'),
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                subtitle: Text(
-                  s.tr(
-                    es: '$activeSkus artículos registrados en base de datos',
-                    en: '$activeSkus items tracked in database',
-                  ),
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        s.tr(
-                          es: 'Abriendo vista de catálogo completo',
-                          en: 'Navigate to full catalog view',
-                        ),
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        Icons.inventory_2,
+                        color: theme.colorScheme.onPrimaryContainer,
                       ),
                     ),
-                  );
-                },
+                    title: Text(
+                      s.tr(
+                        es: 'Ver Catálogo Completo',
+                        en: 'View Full Catalog',
+                      ),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: Text(
+                      s.tr(
+                        es: '$activeSkus artículos registrados en base de datos',
+                        en: '$activeSkus items tracked in database',
+                      ),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _showAddProductModal(context, s),
+                  ),
+                  if ((productsAsync.valueOrNull ?? const []).isNotEmpty) ...[
+                    const Divider(height: 1),
+                    ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: productsAsync.valueOrNull!.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (context, idx) {
+                        final product = productsAsync.valueOrNull![idx];
+                        final media = mediaMap[product.id];
+                        return ListTile(
+                          leading: ProductMediaThumbnail(
+                            mediaUrl: media?.mediaUrl,
+                            mediaType: media?.mediaType ?? 'image',
+                            width: 44,
+                            height: 44,
+                            borderRadius: 8,
+                            iconSize: 22,
+                          ),
+                          title: Text(
+                            product.title,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            '\$${product.price.toStringAsFixed(2)} • ${product.stockCount} ${s.tr(es: "en stock", en: "in stock")}',
+                          ),
+                          trailing: IconButton(
+                            icon: Icon(
+                              Icons.delete_outline,
+                              color: theme.colorScheme.error,
+                              size: 20,
+                            ),
+                            tooltip: s.tr(
+                              es: 'Eliminar producto',
+                              en: 'Delete product',
+                            ),
+                            onPressed: () {
+                              ref
+                                  .read(inventoryNotifierProvider.notifier)
+                                  .deleteProduct(product.id);
+                            },
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ],
               ),
             ),
             const SizedBox(height: 24),
@@ -533,15 +1111,37 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: teamMembers.length,
-                separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (context, index) {
-                  return _buildTeamMemberTile(teamMembers[index], s);
-                },
-              ),
+              child: teamMembers.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.groups_outlined,
+                            size: 36,
+                            color: Colors.grey.shade500,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            s.tr(
+                              es: 'Aún no has invitado colaboradores a tu equipo.',
+                              en: 'No team members invited yet.',
+                            ),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: Colors.grey.shade700),
+                          ),
+                        ],
+                      ),
+                    )
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: teamMembers.length,
+                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        return _buildTeamMemberTile(teamMembers[index], s);
+                      },
+                    ),
             ),
             const SizedBox(height: 32),
           ],
@@ -658,20 +1258,32 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           fontSize: 12,
         ),
       ),
-      trailing: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(
-          color: roleColor.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Text(
-          s.translateTeamRole(member.role),
-          style: TextStyle(
-            color: roleColor,
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: roleColor.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              s.translateTeamRole(member.role),
+              style: TextStyle(
+                color: roleColor,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
-        ),
+          IconButton(
+            icon: const Icon(Icons.close, size: 18, color: Colors.grey),
+            tooltip: s.tr(es: 'Eliminar miembro', en: 'Remove member'),
+            onPressed: () {
+              ref.read(teamMembersProvider.notifier).removeMember(member.id);
+            },
+          ),
+        ],
       ),
     );
   }

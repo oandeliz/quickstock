@@ -74,7 +74,9 @@ void main() {
           '12',
         );
 
-        await tester.tap(find.text('Save Product'));
+        final saveProductBtn = find.text('Save Product');
+        await tester.ensureVisible(saveProductBtn);
+        await tester.tap(saveProductBtn);
         await tester.pumpAndSettle();
 
         final products = await testDb.select(testDb.productsTable).get();

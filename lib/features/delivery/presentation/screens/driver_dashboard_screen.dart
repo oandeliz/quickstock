@@ -9,6 +9,7 @@ import 'package:quickstock/features/chat/presentation/screens/chat_conversation_
 import 'package:quickstock/features/chat/presentation/screens/chat_inbox_screen.dart';
 import 'package:quickstock/features/delivery/presentation/widgets/delivery_scanner_view.dart';
 import 'package:quickstock/features/orders/presentation/providers/order_notifier.dart';
+import 'package:quickstock/features/settings/presentation/screens/settings_screen.dart';
 
 class DriverDashboardScreen extends ConsumerStatefulWidget {
   const DriverDashboardScreen({super.key});
@@ -116,6 +117,17 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen>
               label: Text('$unreadChatCount'),
               child: const Icon(Icons.forum_outlined),
             ),
+          ),
+          IconButton(
+            tooltip: s.tr(es: 'Configuración', en: 'Settings'),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const SettingsScreen(),
+                ),
+              );
+            },
+            icon: const Icon(Icons.settings_outlined),
           ),
           Container(
             margin: const EdgeInsets.only(right: 16),

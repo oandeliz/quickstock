@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quickstock/core/auth/data/auth_repository.dart';
+import 'package:quickstock/core/auth/domain/user_role.dart';
 import 'package:quickstock/core/database/app_database.dart';
 import 'package:quickstock/core/l10n/app_localizations.dart';
 import 'package:quickstock/core/l10n/language_toggle_button.dart';
@@ -11,6 +13,9 @@ import 'package:quickstock/features/chat/data/chat_repository.dart';
 import 'package:quickstock/features/chat/presentation/screens/chat_conversation_screen.dart';
 import 'package:quickstock/features/chat/presentation/screens/chat_inbox_screen.dart';
 import 'package:quickstock/features/inventory/presentation/providers/inventory_notifier.dart';
+import 'package:quickstock/features/inventory/presentation/widgets/product_media_thumbnail.dart';
+import 'package:quickstock/features/settings/presentation/providers/store_profile_provider.dart';
+import 'package:quickstock/features/settings/presentation/screens/settings_screen.dart';
 
 class CustomerStorefrontScreen extends ConsumerWidget {
   const CustomerStorefrontScreen({super.key});
@@ -145,6 +150,9 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                     .watch(productVariantsByProductProvider(product.id))
                     .valueOrNull ??
                 const <ProductVariant>[];
+            final mediaMap =
+                sheetRef.watch(productMediaMapProvider).valueOrNull ?? const {};
+            final productMedia = mediaMap[product.id];
             ProductVariant? activeVariant;
             if (variants.isNotEmpty) {
               activeVariant = variants.firstWhere(
@@ -178,19 +186,13 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                         const SizedBox(height: 16),
                         Row(
                           children: [
-                            Container(
-                              width: 64,
-                              height: 64,
-                              decoration: BoxDecoration(
-                                color:
-                                    theme.colorScheme.surfaceContainerHighest,
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Icon(
-                                Icons.inventory_2,
-                                size: 34,
-                                color: theme.colorScheme.primary,
-                              ),
+                            ProductMediaThumbnail(
+                              mediaUrl: productMedia?.mediaUrl,
+                              mediaType: productMedia?.mediaType ?? 'image',
+                              width: 72,
+                              height: 72,
+                              borderRadius: 14,
+                              iconSize: 34,
                             ),
                             const SizedBox(width: 16),
                             Expanded(
@@ -349,29 +351,67 @@ class CustomerStorefrontScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final products = ref.watch(filteredProductsProvider);
+    final mediaMap =
+        ref.watch(productMediaMapProvider).valueOrNull ?? const {};
     final unreadChatCount = ref.watch(unreadChatCountProvider);
+    final storeProfile = ref.watch(storeProfileProvider);
     final s = ref.watch(appStringsProvider);
     final theme = Theme.of(context);
 
+    final resolvedStoreName = storeProfile.hasCustomStoreName
+        ? storeProfile.storeName
+        : s.tr(
+            es: 'Tienda Principal QuickStock',
+            en: 'QuickStock Flagship Store',
+          );
+    final resolvedStoreTagline = storeProfile.hasCustomTagline
+        ? storeProfile.storeTagline
+        : s.tr(
+            es: 'Comercio Verificado • Entrega Local Rápida',
+            en: 'Verified Merchant • Fast Local Delivery',
+          );
+
+    final currentRole =
+        ref.watch(authStateProvider).valueOrNull ?? UserRole.guest;
+    final isSignedIn = currentRole != UserRole.guest;
+    final isCompactWidth = MediaQuery.sizeOf(context).width < 480;
+
     return Scaffold(
       appBar: AppBar(
+        titleSpacing: isCompactWidth ? 12 : null,
         title: const Text(
           'QuickStock',
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.visible,
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         actions: [
           const LanguageToggleButton(),
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (context) => const LoginScreen()),
-              );
-            },
-            child: Text(
-              s.tr(es: 'Ingresar / Registro', en: 'Sign In / Register'),
+          if (!isSignedIn)
+            TextButton(
+              style: isCompactWidth
+                  ? TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    )
+                  : null,
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (context) => const LoginScreen()),
+                );
+              },
+              child: Text(
+                isCompactWidth
+                    ? s.tr(es: 'Ingresar', en: 'Sign In')
+                    : s.tr(es: 'Ingresar / Registro', en: 'Sign In / Register'),
+                maxLines: 1,
+                softWrap: false,
+              ),
             ),
-          ),
           IconButton(
+            visualDensity: isCompactWidth ? VisualDensity.compact : null,
             tooltip: s.tr(es: 'Bandeja de Mensajes', en: 'Messages Inbox'),
             onPressed: () {
               Navigator.of(context).push(
@@ -389,7 +429,23 @@ class CustomerStorefrontScreen extends ConsumerWidget {
           CartBadgeButton(
             onPressed: () => _showCartSheet(context),
           ),
-          const SizedBox(width: 8),
+          if (isSignedIn)
+            IconButton(
+              visualDensity: isCompactWidth ? VisualDensity.compact : null,
+              tooltip: s.tr(
+                es: 'Mi Cuenta / Configuración',
+                en: 'My Account / Settings',
+              ),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const SettingsScreen(),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.account_circle_outlined),
+            ),
+          SizedBox(width: isCompactWidth ? 4 : 8),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(60),
@@ -445,25 +501,44 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        s.tr(
-                          es: 'Tienda Principal QuickStock',
-                          en: 'QuickStock Flagship Store',
-                        ),
+                        resolvedStoreName,
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
-                          fontSize: 14,
+                          fontSize: 15,
                         ),
                       ),
                       Text(
-                        s.tr(
-                          es: 'Comercio Verificado • Entrega Local Rápida',
-                          en: 'Verified Merchant • Fast Local Delivery',
-                        ),
+                        resolvedStoreTagline,
                         style: TextStyle(
                           fontSize: 12,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
+                      if (storeProfile.hasBusinessAddress) ...[
+                        const SizedBox(height: 3),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.location_on_outlined,
+                              size: 13,
+                              color: theme.colorScheme.primary,
+                            ),
+                            const SizedBox(width: 3),
+                            Expanded(
+                              child: Text(
+                                storeProfile.businessAddress,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: theme.colorScheme.primary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -502,6 +577,7 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                     itemCount: products.length,
                     itemBuilder: (context, index) {
                       final product = products[index];
+                      final productMedia = mediaMap[product.id];
                       final displayTitle =
                           s.translateProductTitle(product.title);
                       final isLowStock =
@@ -524,16 +600,12 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                                 child: Stack(
                                   fit: StackFit.expand,
                                   children: [
-                                    Container(
-                                      color: theme
-                                          .colorScheme.surfaceContainerHighest,
-                                      child: Icon(
-                                        Icons.inventory_2,
-                                        size: 64,
-                                        color: theme
-                                            .colorScheme.onSurfaceVariant
-                                            .withValues(alpha: 0.5),
-                                      ),
+                                    ProductMediaThumbnail(
+                                      mediaUrl: productMedia?.mediaUrl,
+                                      mediaType:
+                                          productMedia?.mediaType ?? 'image',
+                                      borderRadius: 0,
+                                      iconSize: 64,
                                     ),
                                     Positioned(
                                       top: 6,
