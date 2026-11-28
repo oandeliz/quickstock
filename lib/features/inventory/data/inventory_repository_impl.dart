@@ -79,6 +79,11 @@ class InventoryRepositoryImpl implements InventoryRepository {
   }
 
   @override
+  Future<void> deleteProduct(String productId) async {
+    await _db.deleteProduct(productId);
+  }
+
+  @override
   Future<String> addProductVariant({
     required String productId,
     required String size,

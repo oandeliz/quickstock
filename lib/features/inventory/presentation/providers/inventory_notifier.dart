@@ -42,6 +42,11 @@ class InventoryNotifier extends _$InventoryNotifier {
     await repository.decrementVariantStock(variantId, quantity);
   }
 
+  Future<void> deleteProduct(String productId) async {
+    final repository = ref.read(inventoryRepositoryProvider);
+    await repository.deleteProduct(productId);
+  }
+
   Future<String> addProductVariant({
     required String productId,
     required String size,
@@ -70,17 +75,43 @@ class InventoryNotifier extends _$InventoryNotifier {
     required String title,
     required double price,
     required int stockCount,
+    String? sku,
     String? description,
+    String? mediaUrl,
+    String mediaType = 'image',
     Map<String, int>? sizeVariants,
   }) async {
     final db = ref.read(appDatabaseProvider);
-    final uniqueId =
-        'prod_${DateTime.now().microsecondsSinceEpoch}_${++_idSequence}';
+    try {
+      await db.customStatement(
+        'CREATE TABLE IF NOT EXISTS product_variants ('
+        'id TEXT NOT NULL PRIMARY KEY, '
+        'product_id TEXT NOT NULL REFERENCES products_table (id) ON DELETE CASCADE, '
+        'size TEXT NOT NULL, '
+        'stock_count INTEGER NOT NULL, '
+        'min_threshold INTEGER NOT NULL DEFAULT 5, '
+        'sku TEXT NOT NULL'
+        ')',
+      );
+    } catch (_) {}
+
+    final trimmedSku = sku?.trim() ?? '';
+    final uniqueId = trimmedSku.isNotEmpty
+        ? '${trimmedSku.toLowerCase()}_${++_idSequence}'
+        : 'prod_${DateTime.now().microsecondsSinceEpoch}_${++_idSequence}';
     final initialTotalStock = sizeVariants != null && sizeVariants.isNotEmpty
         ? sizeVariants.values.fold<int>(0, (sum, count) => sum + count)
         : stockCount;
 
-    await db.into(db.productsTable).insert(
+    if (mediaUrl != null && mediaUrl.trim().isNotEmpty) {
+      await db.upsertProductMedia(
+        productId: uniqueId,
+        mediaUrl: mediaUrl.trim(),
+        mediaType: mediaType,
+      );
+    }
+
+    await db.into(db.productsTable).insertOnConflictUpdate(
           ProductsTableCompanion.insert(
             id: uniqueId,
             title: title,
@@ -92,13 +123,20 @@ class InventoryNotifier extends _$InventoryNotifier {
         );
 
     if (sizeVariants != null && sizeVariants.isNotEmpty) {
-      final repository = ref.read(inventoryRepositoryProvider);
+      final baseSku =
+          trimmedSku.isNotEmpty ? trimmedSku.toUpperCase() : uniqueId.toUpperCase();
       for (final entry in sizeVariants.entries) {
-        await repository.addProductVariant(
-          productId: uniqueId,
-          size: entry.key,
-          stockCount: entry.value,
-          sku: '${uniqueId.toUpperCase()}-${entry.key.toUpperCase()}',
+        final variantId =
+            'var_${uniqueId}_${entry.key.toLowerCase()}_${++_idSequence}';
+        await db.upsertProductVariant(
+          ProductVariantsCompanion.insert(
+            id: variantId,
+            productId: uniqueId,
+            size: entry.key,
+            stockCount: entry.value,
+            minThreshold: const Value(5),
+            sku: '$baseSku-${entry.key.toUpperCase()}',
+          ),
         );
       }
     }
@@ -144,3 +182,14 @@ final lowStockVariantsProvider = Provider<List<ProductVariant>>((ref) {
   final variants = ref.watch(productVariantsProvider).valueOrNull ?? const [];
   return variants.where((v) => v.stockCount < v.minThreshold).toList();
 });
+
+/// Maps `productId` -> `(mediaUrl, mediaType)` for attached product photos and videos.
+final productMediaMapProvider =
+    FutureProvider<Map<String, ({String mediaUrl, String mediaType})>>(
+      (ref) async {
+        ref.watch(inventoryNotifierProvider);
+        final db = ref.watch(appDatabaseProvider);
+        return db.getAllProductMedia();
+      },
+    );
+

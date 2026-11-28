@@ -11,10 +11,33 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase {
   final bool _seedDemoData;
 
-  AppDatabase()
-      : _seedDemoData = true,
+  AppDatabase({bool seedDemoData = false})
+      : _seedDemoData = seedDemoData,
         super(connect());
   AppDatabase.forTesting(super.e) : _seedDemoData = false;
+
+  static const List<String> _legacyDummyProductIds = [
+    'sku_wireless_scanner_01',
+    'sku_thermal_printer_02',
+    'sku_smart_scale_03',
+    'sku_packing_tape_04',
+    'sku_pallet_wrap_05',
+  ];
+
+  static const List<String> _legacyDummyVariantIds = [
+    'var_scanner_s',
+    'var_scanner_m',
+    'var_scanner_l',
+    'var_printer_m',
+    'var_printer_l',
+    'var_scale_xl',
+  ];
+
+  static const List<String> _legacyDummyOrderIds = [
+    'ord_1000',
+    'ord_1001',
+    'ord_1002',
+  ];
 
   @override
   int get schemaVersion => 2;
@@ -30,14 +53,55 @@ class AppDatabase extends _$AppDatabase {
           }
         },
         beforeOpen: (details) async {
+          try {
+            await customStatement(
+              'CREATE TABLE IF NOT EXISTS product_variants ('
+              'id TEXT NOT NULL PRIMARY KEY, '
+              'product_id TEXT NOT NULL REFERENCES products_table (id) ON DELETE CASCADE, '
+              'size TEXT NOT NULL, '
+              'stock_count INTEGER NOT NULL, '
+              'min_threshold INTEGER NOT NULL DEFAULT 5, '
+              'sku TEXT NOT NULL'
+              ')',
+            );
+            await customStatement(
+              'CREATE TABLE IF NOT EXISTS product_media ('
+              'product_id TEXT NOT NULL PRIMARY KEY, '
+              'media_url TEXT NOT NULL, '
+              'media_type TEXT NOT NULL DEFAULT \'image\''
+              ')',
+            );
+          } catch (_) {
+            // Table already exists
+          }
           if (_seedDemoData) {
             final existingProducts = await select(productsTable).get();
             if (existingProducts.isEmpty) {
               await _seedInitialCatalogAndOrders();
             }
+          } else {
+            await _purgeLegacyDummyData();
           }
         },
       );
+
+  Future<void> _purgeLegacyDummyData() async {
+    try {
+      await (delete(productVariants)
+            ..where((t) => t.id.isIn(_legacyDummyVariantIds)))
+          .go();
+    } catch (_) {}
+    try {
+      await (delete(productsTable)
+            ..where((t) => t.id.isIn(_legacyDummyProductIds)))
+          .go();
+    } catch (_) {}
+    try {
+      await (delete(ordersTable)
+            ..where((t) => t.id.isIn(_legacyDummyOrderIds)))
+          .go();
+    } catch (_) {}
+  }
 
   Future<void> _seedInitialCatalogAndOrders() async {
     await batch((b) {
@@ -206,6 +270,64 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> upsertProduct(ProductsTableCompanion product) {
     return into(productsTable).insertOnConflictUpdate(product);
+  }
+
+  Future<void> deleteProduct(String productId) {
+    return transaction(() async {
+      try {
+        await customStatement(
+          'DELETE FROM product_media WHERE product_id = ?',
+          [productId],
+        );
+      } catch (_) {}
+      await (delete(productVariants)
+            ..where((t) => t.productId.equals(productId)))
+          .go();
+      await (delete(productsTable)..where((t) => t.id.equals(productId))).go();
+    });
+  }
+
+  Future<void> upsertProductMedia({
+    required String productId,
+    required String mediaUrl,
+    String mediaType = 'image',
+  }) async {
+    await customStatement(
+      'CREATE TABLE IF NOT EXISTS product_media ('
+      'product_id TEXT NOT NULL PRIMARY KEY, '
+      'media_url TEXT NOT NULL, '
+      'media_type TEXT NOT NULL DEFAULT \'image\''
+      ')',
+    );
+    await customStatement(
+      'INSERT OR REPLACE INTO product_media (product_id, media_url, media_type) VALUES (?, ?, ?)',
+      [productId, mediaUrl, mediaType],
+    );
+  }
+
+  Future<Map<String, ({String mediaUrl, String mediaType})>>
+      getAllProductMedia() async {
+    try {
+      await customStatement(
+        'CREATE TABLE IF NOT EXISTS product_media ('
+        'product_id TEXT NOT NULL PRIMARY KEY, '
+        'media_url TEXT NOT NULL, '
+        'media_type TEXT NOT NULL DEFAULT \'image\''
+        ')',
+      );
+      final rows = await customSelect(
+        'SELECT product_id, media_url, media_type FROM product_media',
+      ).get();
+      return {
+        for (final row in rows)
+          row.read<String>('product_id'): (
+            mediaUrl: row.read<String>('media_url'),
+            mediaType: row.read<String>('media_type'),
+          ),
+      };
+    } catch (_) {
+      return const {};
+    }
   }
 
   Future<void> upsertProductVariant(ProductVariantsCompanion variant) {

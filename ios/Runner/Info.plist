@@ -3,7 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Camera access is required to scan delivery verification QR codes.</string>
+	<string>Camera access is required to scan delivery verification QR codes and take product photos or videos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Photo library access is required to upload product photos and videos to your store catalog.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Microphone access is required when recording product videos.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
