@@ -2,9 +2,12 @@ import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/auth/data/auth_repository.dart';
+import 'package:quickstock/core/auth/domain/user_role.dart';
 import 'package:quickstock/core/l10n/app_localizations.dart';
 import 'package:quickstock/core/l10n/language_toggle_button.dart';
 import 'package:quickstock/features/auth/presentation/screens/customer_register_screen.dart';
+import 'package:quickstock/features/auth/presentation/screens/email_confirmation_screen.dart';
+import 'package:quickstock/features/settings/presentation/providers/store_profile_provider.dart';
 
 enum LoginPortalType { customer, staff }
 
@@ -41,12 +44,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       final authRepo = ref.read(authRepositoryProvider);
       final email = _emailController.text.trim();
       final password = _passwordController.text;
+      final isStaffOrOwnerPortal =
+          _selectedPortal == LoginPortalType.staff ||
+          authRepo.isStoreOwnerEmail(email) ||
+          authRepo.isPendingStoreOwner;
 
       final result = await authRepo.signIn(email, password);
 
       if (!mounted) return;
 
       if (result.isSignedIn) {
+        if (isStaffOrOwnerPortal) {
+          await authRepo.setActiveRoleOverride(UserRole.admin);
+        }
+        await ref
+            .read(storeProfileProvider.notifier)
+            .syncFromCognito(fallbackEmail: email);
         await ref.read(authStateProvider.notifier).refresh();
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -60,11 +73,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             backgroundColor: Colors.green,
           ),
         );
-        Navigator.of(context).pop();
+        Navigator.of(context).popUntil((route) => route.isFirst);
       } else if (result.nextStep.signInStep ==
           AuthSignInStep.confirmSignInWithNewPassword) {
         setState(() => _isLoading = false);
         await _showNewPasswordDialog();
+      } else if (result.nextStep.signInStep == AuthSignInStep.confirmSignUp) {
+        setState(() => _isLoading = false);
+        await _navigateToEmailConfirmation(email, password);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -79,6 +95,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       }
     } catch (e) {
       if (!mounted) return;
+      if (e.toString().contains('UserNotConfirmed')) {
+        final email = _emailController.text.trim();
+        final password = _passwordController.text;
+        setState(() => _isLoading = false);
+        await _navigateToEmailConfirmation(email, password);
+        return;
+      }
       final s = ref.read(appStringsProvider);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -96,6 +119,47 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  Future<void> _navigateToEmailConfirmation(
+    String email,
+    String password,
+  ) async {
+    final s = ref.read(appStringsProvider);
+    final authRepo = ref.read(authRepositoryProvider);
+
+    if (Amplify.isConfigured) {
+      try {
+        await Amplify.Auth.resendSignUpCode(username: email);
+      } catch (_) {
+        // Non-fatal if code was recently sent
+      }
+    }
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          s.tr(
+            es: 'Tu cuenta aún no está verificada. Te enviamos un código de 6 dígitos a $email.',
+            en: 'Account not yet confirmed. A 6-digit verification code was sent to $email.',
+          ),
+        ),
+        backgroundColor: Colors.blue,
+      ),
+    );
+
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => EmailConfirmationScreen(
+          email: email,
+          password: password,
+          isStoreOwner:
+              authRepo.isPendingStoreOwner ||
+              _selectedPortal == LoginPortalType.staff,
+        ),
+      ),
+    );
   }
 
   Future<void> _showNewPasswordDialog() async {
@@ -307,7 +371,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ButtonSegment<LoginPortalType>(
                         value: LoginPortalType.staff,
                         label: Text(
-                          s.tr(es: 'Portal de Personal', en: 'Staff Portal'),
+                          s.tr(
+                            es: 'Portal de Personal',
+                            en: 'Staff Portal',
+                          ),
                         ),
                         icon: const Icon(Icons.badge_outlined),
                       ),

@@ -7,8 +7,18 @@ import '../domain/user_role.dart';
 
 class AuthRepository {
   static UserRole? _localVerifiedRole;
+  static final Set<String> _storeOwnerEmails = <String>{};
 
   const AuthRepository();
+
+  bool get isPendingStoreOwner => _localVerifiedRole == UserRole.admin;
+
+  bool isStoreOwnerEmail(String email) =>
+      _storeOwnerEmails.contains(email.trim().toLowerCase());
+
+  Future<void> setActiveRoleOverride(UserRole role) async {
+    _localVerifiedRole = role;
+  }
 
   Future<AuthUser?> getCurrentUser() async {
     try {
@@ -64,6 +74,20 @@ class AuthRepository {
         return _localVerifiedRole ?? UserRole.guest;
       }
 
+      if (_localVerifiedRole != null) {
+        return _localVerifiedRole!;
+      }
+
+      try {
+        final user = await Amplify.Auth.getCurrentUser();
+        if (isStoreOwnerEmail(user.username)) {
+          _localVerifiedRole = UserRole.admin;
+          return UserRole.admin;
+        }
+      } catch (_) {
+        // Continue to token group check
+      }
+
       if (session is CognitoAuthSession) {
         final tokens = session.userPoolTokensResult.value;
         final claimsJson = tokens.idToken.claims.toJson();
@@ -105,10 +129,24 @@ class AuthRepository {
   }
 
   Future<SignInResult> signIn(String email, String password) async {
-    return await Amplify.Auth.signIn(
-      username: email,
-      password: password,
-    );
+    final normalizedEmail = email.trim().toLowerCase();
+    if (_storeOwnerEmails.contains(normalizedEmail)) {
+      _localVerifiedRole = UserRole.admin;
+    }
+
+    try {
+      return await Amplify.Auth.signIn(
+        username: email,
+        password: password,
+      );
+    } on InvalidStateException {
+      // Clear stale active session and retry sign-in
+      await Amplify.Auth.signOut();
+      return await Amplify.Auth.signIn(
+        username: email,
+        password: password,
+      );
+    }
   }
 
   Future<SignUpResult> signUp({
@@ -119,12 +157,21 @@ class AuthRepository {
     String? storeName,
     String? businessAddress,
   }) async {
+    final normalizedEmail = email.trim().toLowerCase();
+    if (isStoreOwner) {
+      _storeOwnerEmails.add(normalizedEmail);
+    }
+    _localVerifiedRole = isStoreOwner ? UserRole.admin : UserRole.customer;
+
     final Map<AuthUserAttributeKey, String> userAttributes = {
+      AuthUserAttributeKey.email: email,
       AuthUserAttributeKey.name: name,
       if (isStoreOwner) ...{
         const CognitoUserAttributeKey.custom('role'): 'admin',
-        if (storeName != null && storeName.trim().isNotEmpty)
+        if (storeName != null && storeName.trim().isNotEmpty) ...{
           const CognitoUserAttributeKey.custom('store_name'): storeName.trim(),
+          AuthUserAttributeKey.nickname: storeName.trim(),
+        },
         if (businessAddress != null && businessAddress.trim().isNotEmpty)
           AuthUserAttributeKey.address: businessAddress.trim(),
       },
@@ -139,13 +186,43 @@ class AuthRepository {
       );
     }
 
-    return await Amplify.Auth.signUp(
-      username: email,
-      password: password,
-      options: SignUpOptions(
-        userAttributes: userAttributes,
-      ),
-    );
+    try {
+      return await Amplify.Auth.signUp(
+        username: email,
+        password: password,
+        options: SignUpOptions(
+          userAttributes: userAttributes,
+        ),
+      );
+    } on InvalidParameterException {
+      // Fallback if the Cognito User Pool schema does not have custom:* attributes
+      try {
+        return await Amplify.Auth.signUp(
+          username: email,
+          password: password,
+          options: SignUpOptions(
+            userAttributes: {
+              AuthUserAttributeKey.email: email,
+              AuthUserAttributeKey.name: name,
+              if (storeName != null && storeName.trim().isNotEmpty)
+                AuthUserAttributeKey.nickname: storeName.trim(),
+              if (businessAddress != null && businessAddress.trim().isNotEmpty)
+                AuthUserAttributeKey.address: businessAddress.trim(),
+            },
+          ),
+        );
+      } on InvalidParameterException {
+        return await Amplify.Auth.signUp(
+          username: email,
+          password: password,
+          options: SignUpOptions(
+            userAttributes: {
+              AuthUserAttributeKey.email: email,
+            },
+          ),
+        );
+      }
+    }
   }
 
   Future<SignUpResult> confirmSignUp({

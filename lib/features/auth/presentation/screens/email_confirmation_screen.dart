@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/auth/data/auth_repository.dart';
 import 'package:quickstock/core/l10n/app_localizations.dart';
 import 'package:quickstock/core/l10n/language_toggle_button.dart';
+import 'package:quickstock/features/settings/presentation/providers/store_profile_provider.dart';
 
 class EmailConfirmationScreen extends ConsumerStatefulWidget {
   final String email;
@@ -58,11 +59,19 @@ class _EmailConfirmationScreenState
       if (!mounted) return;
 
       if (res.isSignUpComplete) {
+        ref.read(storeProfileProvider.notifier).updateProfile(
+              ownerEmail: widget.email,
+              storeName: widget.storeName,
+              businessAddress: widget.businessAddress,
+            );
         await ref.read(authStateProvider.notifier).completePostConfirmation(
               email: widget.email,
               password: widget.password,
               isStoreOwner: widget.isStoreOwner,
             );
+        await ref
+            .read(storeProfileProvider.notifier)
+            .syncFromCognito(fallbackEmail: widget.email);
 
         if (!mounted) return;
 

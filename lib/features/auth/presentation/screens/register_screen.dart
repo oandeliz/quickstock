@@ -4,6 +4,7 @@ import 'package:quickstock/core/auth/data/auth_repository.dart';
 import 'package:quickstock/core/l10n/app_localizations.dart';
 import 'package:quickstock/core/l10n/language_toggle_button.dart';
 import 'package:quickstock/features/auth/presentation/screens/email_confirmation_screen.dart';
+import 'package:quickstock/features/settings/presentation/providers/store_profile_provider.dart';
 
 enum RegisterAccountType { shopper, storeOwner }
 
@@ -58,6 +59,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           _isStoreOwner ? _storeNameController.text.trim() : null;
       final businessAddress =
           _isStoreOwner ? _businessAddressController.text.trim() : null;
+
+      ref.read(storeProfileProvider.notifier).updateProfile(
+            ownerName: name,
+            ownerEmail: email,
+            storeName:
+                (storeName != null && storeName.isNotEmpty) ? storeName : null,
+            businessAddress: businessAddress,
+          );
 
       final authRepo = ref.read(authRepositoryProvider);
       final res = await authRepo.signUp(
