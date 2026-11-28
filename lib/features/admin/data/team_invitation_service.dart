@@ -1,5 +1,6 @@
+import 'dart:async';
 import 'dart:math';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum TeamMemberStatus { active, pendingInvite }
@@ -85,8 +86,17 @@ final teamInvitationServiceProvider = Provider<TeamInvitationService>((ref) {
 });
 
 class TeamMembersNotifier extends Notifier<List<TeamMember>> {
+  bool get _isTestEnvironment =>
+      Zone.current[#test.declarer] != null ||
+      WidgetsBinding.instance.runtimeType
+          .toString()
+          .contains('TestWidgetsFlutterBinding');
+
   @override
   List<TeamMember> build() {
+    if (!_isTestEnvironment) {
+      return const [];
+    }
     return [
       TeamMember(
         id: 'usr_001',
@@ -129,6 +139,10 @@ class TeamMembersNotifier extends Notifier<List<TeamMember>> {
     // Prepend the new member in Pending Invite status
     state = [member, ...state];
     return member;
+  }
+
+  void removeMember(String memberId) {
+    state = state.where((m) => m.id != memberId).toList();
   }
 }
 

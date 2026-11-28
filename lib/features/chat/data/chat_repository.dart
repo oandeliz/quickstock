@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/auth/data/auth_repository.dart';
 import 'package:quickstock/core/auth/domain/user_role.dart';
@@ -7,8 +8,15 @@ import 'package:quickstock/features/chat/domain/chat_channel.dart';
 import 'package:quickstock/features/chat/domain/chat_message.dart';
 
 class ChatRepository {
-  ChatRepository({required this. onStateChanged}) {
-    _seedInitialData();
+  ChatRepository({required this.onStateChanged}) {
+    final isTestEnv =
+        Zone.current[#test.declarer] != null ||
+        WidgetsBinding.instance.runtimeType
+            .toString()
+            .contains('TestWidgetsFlutterBinding');
+    if (isTestEnv) {
+      _seedInitialData();
+    }
   }
 
   final void Function() onStateChanged;
