@@ -1143,7 +1143,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                       },
                     ),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 88),
           ],
         ),
       ),
@@ -1214,6 +1214,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     final isPending = member.status == TeamMemberStatus.pendingInvite;
 
     return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       leading: CircleAvatar(
         backgroundColor: roleColor.withValues(alpha: 0.1),
         child: Text(
@@ -1221,69 +1222,78 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           style: TextStyle(color: roleColor, fontWeight: FontWeight.bold),
         ),
       ),
-      title: Row(
+      title: Text(
+        member.name,
+        style: const TextStyle(fontWeight: FontWeight.bold),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Flexible(
-            child: Text(
-              member.name,
-              style: const TextStyle(fontWeight: FontWeight.bold),
-              overflow: TextOverflow.ellipsis,
+          const SizedBox(height: 2),
+          Text(
+            '${member.email} • ${isPending ? s.tr(es: "Invitado", en: "Invited") : s.tr(es: "Activo", en: "Active")}',
+            style: TextStyle(
+              color: isPending ? Colors.amber.shade900 : Colors.grey.shade600,
+              fontSize: 12,
             ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-          if (isPending) ...[
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: Colors.amber.shade100,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: Colors.amber.shade400),
-              ),
-              child: Text(
-                s.tr(es: 'Invitación Pendiente', en: 'Pending Invite'),
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.amber.shade900,
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: roleColor.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  s.translateTeamRole(member.role),
+                  style: TextStyle(
+                    color: roleColor,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
-            ),
-          ],
-        ],
-      ),
-      subtitle: Text(
-        '${member.email} • ${isPending ? s.tr(es: "Invitado", en: "Invited") : s.tr(es: "Activo", en: "Active")}',
-        style: TextStyle(
-          color: isPending ? Colors.amber.shade900 : Colors.grey.shade600,
-          fontSize: 12,
-        ),
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: roleColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              s.translateTeamRole(member.role),
-              style: TextStyle(
-                color: roleColor,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.close, size: 18, color: Colors.grey),
-            tooltip: s.tr(es: 'Eliminar miembro', en: 'Remove member'),
-            onPressed: () {
-              ref.read(teamMembersProvider.notifier).removeMember(member.id);
-            },
+              if (isPending)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade100,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.amber.shade400),
+                  ),
+                  child: Text(
+                    s.tr(es: 'Invitación Pendiente', en: 'Pending Invite'),
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.amber.shade900,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ],
+      ),
+      trailing: IconButton(
+        icon: const Icon(Icons.close, size: 18, color: Colors.grey),
+        tooltip: s.tr(es: 'Eliminar miembro', en: 'Remove member'),
+        onPressed: () {
+          ref.read(teamMembersProvider.notifier).removeMember(member.id);
+        },
       ),
     );
   }
