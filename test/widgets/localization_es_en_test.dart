@@ -115,10 +115,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Iniciar Sesión'), findsOneWidget);
-        expect(find.text('Acceso Clientes'), findsOneWidget);
-        expect(find.text('Portal de Personal'), findsOneWidget);
-        expect(find.text('Ingresar como Cliente'), findsOneWidget);
+        expect(find.text('Iniciar Sesión'), findsWidgets);
+        expect(find.text('Ingresar como Cliente'), findsNothing);
+        expect(find.text('Portal de Personal'), findsNothing);
 
         // 2. AdminDashboardScreen in Spanish
         await tester.pumpWidget(

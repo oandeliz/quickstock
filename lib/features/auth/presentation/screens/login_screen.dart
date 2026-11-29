@@ -9,8 +9,6 @@ import 'package:quickstock/features/auth/presentation/screens/customer_register_
 import 'package:quickstock/features/auth/presentation/screens/email_confirmation_screen.dart';
 import 'package:quickstock/features/settings/presentation/providers/store_profile_provider.dart';
 
-enum LoginPortalType { customer, staff }
-
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -23,7 +21,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
-  LoginPortalType _selectedPortal = LoginPortalType.customer;
   bool _obscurePassword = true;
   bool _isLoading = false;
 
@@ -44,17 +41,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       final authRepo = ref.read(authRepositoryProvider);
       final email = _emailController.text.trim();
       final password = _passwordController.text;
-      final isStaffOrOwnerPortal =
-          _selectedPortal == LoginPortalType.staff ||
-          authRepo.isStoreOwnerEmail(email) ||
-          authRepo.isPendingStoreOwner;
+      final isKnownStoreOwner =
+          authRepo.isStoreOwnerEmail(email) || authRepo.isPendingStoreOwner;
 
       final result = await authRepo.signIn(email, password);
 
       if (!mounted) return;
 
       if (result.isSignedIn) {
-        if (isStaffOrOwnerPortal) {
+        if (isKnownStoreOwner) {
           await authRepo.setActiveRoleOverride(UserRole.admin);
         }
         await ref
@@ -154,9 +149,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         builder: (context) => EmailConfirmationScreen(
           email: email,
           password: password,
-          isStoreOwner:
-              authRepo.isPendingStoreOwner ||
-              _selectedPortal == LoginPortalType.staff,
+          isStoreOwner: authRepo.isPendingStoreOwner,
         ),
       ),
     );
@@ -355,77 +348,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: 24),
 
-                  // Segmented portal switch
-                  SegmentedButton<LoginPortalType>(
-                    segments: [
-                      ButtonSegment<LoginPortalType>(
-                        value: LoginPortalType.customer,
-                        label: Text(
-                          s.tr(
-                            es: 'Acceso Clientes',
-                            en: 'Customer Sign In',
-                          ),
-                        ),
-                        icon: const Icon(Icons.person_outline),
-                      ),
-                      ButtonSegment<LoginPortalType>(
-                        value: LoginPortalType.staff,
-                        label: Text(
-                          s.tr(
-                            es: 'Portal de Personal',
-                            en: 'Staff Portal',
-                          ),
-                        ),
-                        icon: const Icon(Icons.badge_outlined),
-                      ),
-                    ],
-                    selected: {_selectedPortal},
-                    onSelectionChanged: (newSelection) {
-                      setState(() {
-                        _selectedPortal = newSelection.first;
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 20),
-
-                  // Portal context notice
-                  if (_selectedPortal == LoginPortalType.staff)
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color:
-                            theme.colorScheme.tertiaryContainer.withAlpha(128),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: theme.colorScheme.tertiary.withAlpha(77),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.info_outline,
-                            size: 20,
-                            color: theme.colorScheme.onTertiaryContainer,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              s.tr(
-                                es: 'Portal de Personal (Gerentes, Conductores, Almacén). Los usuarios nuevos deben usar la contraseña temporal enviada por correo.',
-                                en: 'Staff Portal (Managers, Drivers, Warehouse). First-time users should use the temporary password sent by email.',
-                              ),
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: theme.colorScheme.onTertiaryContainer,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (_selectedPortal == LoginPortalType.staff)
-                    const SizedBox(height: 16),
-
                   // Login Form
                   Form(
                     key: _formKey,
@@ -525,15 +447,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   ),
                                 )
                               : Text(
-                                  _selectedPortal == LoginPortalType.customer
-                                      ? s.tr(
-                                          es: 'Ingresar como Cliente',
-                                          en: 'Sign In as Customer',
-                                        )
-                                      : s.tr(
-                                          es: 'Ingresar al Portal de Personal',
-                                          en: 'Sign In to Staff Portal',
-                                        ),
+                                  s.tr(
+                                    es: 'Iniciar Sesión',
+                                    en: 'Sign In',
+                                  ),
                                   style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
@@ -546,26 +463,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                   const SizedBox(height: 16),
 
-                  // Customer account creation link
-                  if (_selectedPortal == LoginPortalType.customer)
-                    Center(
-                      child: TextButton(
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  const CustomerRegisterScreen(),
-                            ),
-                          );
-                        },
-                        child: Text(
-                          s.tr(
-                            es: '¿No tienes cuenta? Crear Cuenta',
-                            en: 'Don\'t have an account? Create Customer Account',
+                  // Account creation link
+                  Center(
+                    child: TextButton(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (context) =>
+                                const CustomerRegisterScreen(),
                           ),
+                        );
+                      },
+                      child: Text(
+                        s.tr(
+                          es: '¿No tienes cuenta? Crear Cuenta',
+                          en: 'Don\'t have an account? Create Account',
                         ),
                       ),
                     ),
+                  ),
 
                   const SizedBox(height: 12),
                   const Divider(),

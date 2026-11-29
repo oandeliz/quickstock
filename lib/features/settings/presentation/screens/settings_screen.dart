@@ -142,6 +142,105 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  Future<void> _showAddRoleSheet(
+    BuildContext context,
+    AppStrings s,
+    UserRole currentRole,
+  ) async {
+    final assigned = ref
+        .read(authRepositoryProvider)
+        .getAssignedRoles(currentRole);
+    final availableRoles = [
+      (
+        UserRole.customer,
+        Icons.shopping_bag_outlined,
+        s.tr(es: 'Cliente / Comprador', en: 'Customer / Shopper'),
+        s.tr(
+          es: 'Compra productos, usa el carrito y chatea con tiendas',
+          en: 'Browse stores, manage cart, and track orders',
+        ),
+      ),
+      (
+        UserRole.admin,
+        Icons.storefront_outlined,
+        s.tr(es: 'Dueño de Tienda', en: 'Store Owner'),
+        s.tr(
+          es: 'Publica productos, configura tu tienda e invita equipo',
+          en: 'Post products, configure your store, and invite staff',
+        ),
+      ),
+      (
+        UserRole.worker,
+        Icons.warehouse_outlined,
+        s.tr(es: 'Operador de Almacén', en: 'Warehouse Worker'),
+        s.tr(
+          es: 'Controla tallas, inventario y empaque de salida',
+          en: 'Manage clothing sizes, stock counts, and packing',
+        ),
+      ),
+      (
+        UserRole.driver,
+        Icons.local_shipping_outlined,
+        s.tr(es: 'Conductor de Entregas', en: 'Delivery Driver'),
+        s.tr(
+          es: 'Verifica entregas con código QR y chatea en ruta',
+          en: 'Verify drop-offs with QR codes and use transit chat',
+        ),
+      ),
+    ];
+
+    await showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  s.tr(
+                    es: 'Agregar un Rol a Tu Cuenta',
+                    en: 'Add a Role to Your Account',
+                  ),
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                for (final (role, icon, title, subtitle) in availableRoles)
+                  ListTile(
+                    leading: Icon(icon),
+                    title: Text(
+                      title,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(subtitle),
+                    trailing: assigned.contains(role)
+                        ? const Icon(Icons.check_circle, color: Colors.green)
+                        : const Icon(Icons.add_circle_outline),
+                    onTap: () async {
+                      Navigator.pop(sheetCtx);
+                      await ref.read(authRepositoryProvider).addRole(role);
+                      await ref.read(authStateProvider.notifier).refresh();
+                      if (context.mounted) {
+                        Navigator.of(context).popUntil((r) => r.isFirst);
+                      }
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   String _roleDisplayName(UserRole role, AppStrings s) {
     return switch (role) {
       UserRole.admin => s.tr(
@@ -490,14 +589,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               ),
                             ),
                           ),
-                          if (isStoreOwnerOrStaff) ...[
+                          if (currentRole != UserRole.guest) ...[
                             const Divider(height: 1),
                             ListTile(
-                              leading: const Icon(Icons.swap_horiz_rounded),
+                              leading: const Icon(Icons.badge_outlined),
                               title: Text(
                                 s.tr(
-                                  es: 'Cambiar Modo / Vista de Tienda',
-                                  en: 'Switch Store / Role View',
+                                  es: 'Mis Roles y Espacios',
+                                  en: 'My Roles & Workspaces',
                                 ),
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w600,
@@ -505,8 +604,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               ),
                               subtitle: Text(
                                 s.tr(
-                                  es: 'Alternar entre Dueño de Tienda, Cliente, Almacén o Conductor',
-                                  en: 'Switch between Store Owner, Customer, Warehouse, or Driver',
+                                  es: 'Agrega o cambia entre los roles habilitados en tu cuenta',
+                                  en: 'Add or switch between roles enabled on your account',
+                                ),
+                              ),
+                              trailing: TextButton.icon(
+                                onPressed: () =>
+                                    _showAddRoleSheet(context, s, currentRole),
+                                icon: const Icon(Icons.add, size: 18),
+                                label: Text(
+                                  s.tr(es: 'Agregar Rol', en: 'Add Role'),
                                 ),
                               ),
                             ),
@@ -517,47 +624,39 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 16,
                                 16,
                               ),
-                              child: Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  for (final (role, labelEs, labelEn) in [
-                                    (
-                                      UserRole.admin,
-                                      'Dueño de Tienda',
-                                      'Store Owner',
-                                    ),
-                                    (
-                                      UserRole.customer,
-                                      'Tienda (Cliente)',
-                                      'Storefront',
-                                    ),
-                                    (
-                                      UserRole.worker,
-                                      'Piso de Almacén',
-                                      'Worker Floor',
-                                    ),
-                                    (UserRole.driver, 'Conductor', 'Driver'),
-                                  ])
-                                    ChoiceChip(
-                                      label: Text(
-                                        s.tr(es: labelEs, en: labelEn),
-                                      ),
-                                      selected: currentRole == role,
-                                      onSelected: (_) async {
-                                        await ref
-                                            .read(authRepositoryProvider)
-                                            .setActiveRoleOverride(role);
-                                        await ref
-                                            .read(authStateProvider.notifier)
-                                            .refresh();
-                                        if (context.mounted) {
-                                          Navigator.of(context)
-                                              .popUntil((r) => r.isFirst);
-                                        }
-                                      },
-                                    ),
-                                ],
+                              child: Builder(
+                                builder: (context) {
+                                  final assignedRoles = ref
+                                      .read(authRepositoryProvider)
+                                      .getAssignedRoles(currentRole);
+                                  return Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      for (final role in assignedRoles)
+                                        ChoiceChip(
+                                          label: Text(
+                                            _roleDisplayName(role, s),
+                                          ),
+                                          selected: currentRole == role,
+                                          onSelected: (_) async {
+                                            await ref
+                                                .read(authRepositoryProvider)
+                                                .setActiveRoleOverride(role);
+                                            await ref
+                                                .read(
+                                                  authStateProvider.notifier,
+                                                )
+                                                .refresh();
+                                            if (context.mounted) {
+                                              Navigator.of(context)
+                                                  .popUntil((r) => r.isFirst);
+                                            }
+                                          },
+                                        ),
+                                    ],
+                                  );
+                                },
                               ),
                             ),
                           ],

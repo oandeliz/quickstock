@@ -52,7 +52,7 @@ void main() {
 
       final submitButton = find.widgetWithText(
         FilledButton,
-        'Sign In as Customer',
+        'Sign In',
       );
       await tester.ensureVisible(submitButton);
       await tester.tap(submitButton);
@@ -63,42 +63,18 @@ void main() {
     });
 
     testWidgets(
-      'Switching between "Customer Sign In" and "Staff Portal" updates instructional text and submit label',
+      'Unified LoginScreen renders Sign In button, Create Account link, and Continue as Guest without portal toggle',
       (tester) async {
         await pumpLoginScreen(tester);
 
-        // Initially on Customer Sign In
-        expect(find.text('Sign In as Customer'), findsOneWidget);
+        expect(find.widgetWithText(FilledButton, 'Sign In'), findsOneWidget);
+        expect(find.text('Customer Sign In'), findsNothing);
+        expect(find.text('Staff Portal'), findsNothing);
         expect(
-          find.textContaining(
-            'Staff Portal (Managers, Drivers, Warehouse).',
-          ),
-          findsNothing,
-        );
-
-        // Switch to Staff Portal
-        await tester.tap(find.text('Staff Portal'));
-        await tester.pumpAndSettle();
-
-        expect(
-          find.textContaining(
-            'Staff Portal (Managers, Drivers, Warehouse). First-time users should use the temporary password sent by email.',
-          ),
+          find.text('Don\'t have an account? Create Account'),
           findsOneWidget,
         );
-        expect(find.text('Sign In to Staff Portal'), findsOneWidget);
-
-        // Switch back to Customer Sign In
-        await tester.tap(find.text('Customer Sign In'));
-        await tester.pumpAndSettle();
-
-        expect(find.text('Sign In as Customer'), findsOneWidget);
-        expect(
-          find.textContaining(
-            'Staff Portal (Managers, Drivers, Warehouse).',
-          ),
-          findsNothing,
-        );
+        expect(find.text('Continue as Guest'), findsOneWidget);
       },
     );
 
@@ -130,7 +106,7 @@ void main() {
 
         final submitButton = find.widgetWithText(
           FilledButton,
-          'Sign In as Customer',
+          'Sign In',
         );
         await tester.ensureVisible(submitButton);
         await tester.tap(submitButton);

@@ -248,15 +248,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Verify both portal controls exist
-        expect(find.text('Customer Sign In'), findsOneWidget);
-        expect(find.text('Staff Portal'), findsOneWidget);
-
-        // Switch to Staff Portal
-        await tester.tap(find.text('Staff Portal'));
-        await tester.pumpAndSettle();
-
-        expect(find.text('Sign In to Staff Portal'), findsOneWidget);
+        // Verify unified Sign In button exists
+        expect(find.widgetWithText(FilledButton, 'Sign In'), findsOneWidget);
 
         // Enter staff credentials and submit
         await tester.enterText(
@@ -268,10 +261,10 @@ void main() {
           'TempPass123!',
         );
 
-        final staffSignInButton = find.text('Sign In to Staff Portal');
-        await tester.ensureVisible(staffSignInButton);
+        final signInButton = find.widgetWithText(FilledButton, 'Sign In');
+        await tester.ensureVisible(signInButton);
         await tester.pumpAndSettle();
-        await tester.tap(staffSignInButton);
+        await tester.tap(signInButton);
         await tester.pumpAndSettle();
 
         // Verify permanent password reset challenge modal appears

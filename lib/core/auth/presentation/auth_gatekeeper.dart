@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/auth/data/auth_repository.dart';
@@ -7,7 +6,6 @@ import 'package:quickstock/core/l10n/app_localizations.dart';
 import 'package:quickstock/features/admin/presentation/screens/admin_dashboard_screen.dart';
 import 'package:quickstock/features/customer/presentation/screens/customer_storefront_screen.dart';
 import 'package:quickstock/features/delivery/presentation/screens/driver_dashboard_screen.dart';
-import 'package:quickstock/features/navigation/presentation/screens/dev_role_shell.dart';
 import 'package:quickstock/features/warehouse/presentation/screens/worker_floor_screen.dart';
 
 /// Reactive root gatekeeper that observes [authStateProvider] and renders
@@ -20,58 +18,9 @@ class AuthGatekeeper extends ConsumerStatefulWidget {
 }
 
 class _AuthGatekeeperState extends ConsumerState<AuthGatekeeper> {
-  bool _useDevShell = false;
-
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(appStringsProvider);
-    ref.listen<AsyncValue<UserRole>>(authStateProvider, (previous, next) {
-      if (next.hasValue && previous?.valueOrNull != next.valueOrNull) {
-        if (_useDevShell) {
-          setState(() => _useDevShell = false);
-        }
-      }
-    });
-
-    if (kDebugMode && _useDevShell) {
-      return Stack(
-        children: [
-          const DevRoleShell(),
-          Positioned(
-            top: 48,
-            right: 16,
-            child: Material(
-              elevation: 4,
-              borderRadius: BorderRadius.circular(20),
-              color: Colors.amber.shade800,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: () => setState(() => _useDevShell = false),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.close, size: 16, color: Colors.white),
-                      const SizedBox(width: 4),
-                      Text(
-                        s.tr(es: 'Salir Modo Dev', en: 'Exit Dev Shell'),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-
     final authState = ref.watch(authStateProvider);
 
     return authState.when(
@@ -161,7 +110,7 @@ class _AuthGatekeeperState extends ConsumerState<AuthGatekeeper> {
         ),
       ),
       data: (role) {
-        final Widget targetScreen = switch (role) {
+        return switch (role) {
           UserRole.guest ||
           UserRole.customer =>
             const CustomerStorefrontScreen(),
@@ -172,56 +121,6 @@ class _AuthGatekeeperState extends ConsumerState<AuthGatekeeper> {
           UserRole.support =>
             const AdminDashboardScreen(),
         };
-
-        if (!kDebugMode) {
-          return targetScreen;
-        }
-
-        return Stack(
-          children: [
-            targetScreen,
-            Positioned(
-              bottom: 24,
-              right: 16,
-              child: Material(
-                elevation: 4,
-                borderRadius: BorderRadius.circular(24),
-                color: Theme.of(context).colorScheme.secondaryContainer,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(24),
-                  onTap: () => setState(() => _useDevShell = true),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 8),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.developer_mode,
-                          size: 16,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSecondaryContainer,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Dev Shell (${role.name})',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSecondaryContainer,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
       },
     );
   }

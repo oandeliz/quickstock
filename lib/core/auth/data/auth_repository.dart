@@ -8,6 +8,7 @@ import '../domain/user_role.dart';
 class AuthRepository {
   static UserRole? _localVerifiedRole;
   static final Set<String> _storeOwnerEmails = <String>{};
+  static final Set<UserRole> _assignedRoles = <UserRole>{UserRole.customer};
 
   const AuthRepository();
 
@@ -16,7 +17,32 @@ class AuthRepository {
   bool isStoreOwnerEmail(String email) =>
       _storeOwnerEmails.contains(email.trim().toLowerCase());
 
+  Set<UserRole> getAssignedRoles(UserRole currentRole) {
+    final roles = <UserRole>{..._assignedRoles};
+    if (currentRole != UserRole.guest) {
+      roles.add(currentRole);
+    }
+    return Set.unmodifiable(roles);
+  }
+
+  Future<void> addRole(UserRole role) async {
+    if (role == UserRole.guest) return;
+    _assignedRoles.add(role);
+    _localVerifiedRole = role;
+  }
+
+  Future<void> removeRole(UserRole role) async {
+    if (_assignedRoles.length <= 1) return;
+    _assignedRoles.remove(role);
+    if (_localVerifiedRole == role) {
+      _localVerifiedRole = _assignedRoles.first;
+    }
+  }
+
   Future<void> setActiveRoleOverride(UserRole role) async {
+    if (role != UserRole.guest) {
+      _assignedRoles.add(role);
+    }
     _localVerifiedRole = role;
   }
 
@@ -260,6 +286,9 @@ class AuthRepository {
 
   Future<void> signOut() async {
     _localVerifiedRole = null;
+    _assignedRoles
+      ..clear()
+      ..add(UserRole.customer);
     if (Amplify.isConfigured) {
       await Amplify.Auth.signOut();
     }
