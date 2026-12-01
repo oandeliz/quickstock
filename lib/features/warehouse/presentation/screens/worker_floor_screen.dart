@@ -12,7 +12,12 @@ import 'package:quickstock/features/settings/presentation/screens/settings_scree
 typedef WarehouseFloorScreen = WorkerFloorScreen;
 
 class WorkerFloorScreen extends ConsumerStatefulWidget {
-  const WorkerFloorScreen({super.key});
+  const WorkerFloorScreen({
+    super.key,
+    this.storeId = 'store_default',
+  });
+
+  final String storeId;
 
   @override
   ConsumerState<WorkerFloorScreen> createState() => _WorkerFloorScreenState();
@@ -22,11 +27,12 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final Map<String, String> _selectedVariantByProduct = {};
+  final Set<String> _expandedProductIds = {};
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
   }
 
   @override
@@ -239,6 +245,7 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
           isScrollable: true,
           tabs: [
             Tab(text: s.tr(es: 'Inventario Activo', en: 'Active Inventory')),
+            Tab(text: s.tr(es: 'Stock Bajo', en: 'Low Stock')),
             Tab(
               text: s.tr(
                 es: 'Aprobaciones de Reabastecimiento',
@@ -254,7 +261,8 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
       body: TabBarView(
         controller: _tabController,
         children: [
-          _buildActiveInventory(theme, s),
+          _buildInventoryList(theme, s, lowStockOnly: false),
+          _buildInventoryList(theme, s, lowStockOnly: true),
           _buildRestockApprovals(theme, s),
           _buildOutboundPacking(theme, s),
         ],
@@ -262,10 +270,23 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
     );
   }
 
-  Widget _buildActiveInventory(ThemeData theme, AppStrings s) {
-    final filtered = ref.watch(filteredProductsProvider);
-    final allVariants =
-        ref.watch(productVariantsProvider).valueOrNull ?? const [];
+  Widget _buildInventoryList(
+    ThemeData theme,
+    AppStrings s, {
+    required bool lowStockOnly,
+  }) {
+    final allScoped = ref
+        .watch(filteredProductsWithVariantsProvider)
+        .where((entry) => entry.product.storeId == widget.storeId)
+        .toList();
+    final filtered = lowStockOnly
+        ? allScoped.where((entry) {
+            if (entry.variants.isNotEmpty) {
+              return entry.variants.any((v) => v.stockCount <= v.minThreshold);
+            }
+            return entry.product.stockCount <= 5;
+          }).toList()
+        : allScoped;
     final mediaMap =
         ref.watch(productMediaMapProvider).valueOrNull ?? const {};
 
@@ -293,10 +314,15 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
           child: filtered.isEmpty
               ? Center(
                   child: Text(
-                    s.tr(
-                      es: 'No se encontró inventario.',
-                      en: 'No inventory found.',
-                    ),
+                    lowStockOnly
+                        ? s.tr(
+                            es: 'Sin artículos con stock bajo.',
+                            en: 'No low-stock items.',
+                          )
+                        : s.tr(
+                            es: 'No se encontró inventario.',
+                            en: 'No inventory found.',
+                          ),
                   ),
                 )
               : ListView.separated(
@@ -305,11 +331,10 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
                   separatorBuilder: (context, index) =>
                       const SizedBox(height: 8),
                   itemBuilder: (context, index) {
-                    final item = filtered[index];
+                    final entry = filtered[index];
+                    final item = entry.product;
                     final itemMedia = mediaMap[item.id];
-                    final itemVariants = allVariants
-                        .where((v) => v.productId == item.id)
-                        .toList();
+                    final itemVariants = entry.variants;
                     ProductVariant? selectedVariant;
                     if (itemVariants.isNotEmpty) {
                       final selectedId = _selectedVariantByProduct[item.id];
@@ -322,7 +347,11 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
                     final activeStock =
                         selectedVariant?.stockCount ?? item.stockCount;
                     final threshold = selectedVariant?.minThreshold ?? 5;
-                    final isLowStock = activeStock < threshold;
+                    final isLowStock = itemVariants.isNotEmpty
+                        ? itemVariants
+                            .any((v) => v.stockCount <= v.minThreshold)
+                        : activeStock <= threshold;
+                    final isExpanded = _expandedProductIds.contains(item.id);
 
                     return Card(
                       elevation: 0,
@@ -361,8 +390,8 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
                                       const SizedBox(height: 4),
                                       Text(
                                         selectedVariant != null
-                                            ? 'SKU: ${selectedVariant.sku} • ${s.tr(es: "Talla", en: "Size")} ${selectedVariant.size}'
-                                            : 'SKU: ${(item.id.length > 8 ? item.id.substring(0, 8) : item.id).toUpperCase()}',
+                                            ? '${item.category} • ${selectedVariant.sku} • ${selectedVariant.optionValue}'
+                                            : '${item.category} • SKU: ${(item.id.length > 8 ? item.id.substring(0, 8) : item.id).toUpperCase()}',
                                         style: const TextStyle(
                                           color: Colors.grey,
                                           fontSize: 12,
@@ -466,39 +495,115 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
                                     activeVariant: selectedVariant,
                                   ),
                                 ),
-                              ],
-                            ),
-                            if (itemVariants.isNotEmpty) ...[
-                              const SizedBox(height: 10),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 4,
-                                children: itemVariants.map((variant) {
-                                  final isSelected =
-                                      selectedVariant?.id == variant.id;
-                                  final variantLow =
-                                      variant.stockCount < variant.minThreshold;
-                                  return ChoiceChip(
-                                    label: Text(
-                                      '${variant.size}: ${variant.stockCount}',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: variantLow
-                                            ? theme.colorScheme.error
-                                            : null,
-                                      ),
+                                if (itemVariants.isNotEmpty)
+                                  IconButton(
+                                    icon: Icon(
+                                      isExpanded
+                                          ? Icons.expand_less
+                                          : Icons.expand_more,
                                     ),
-                                    selected: isSelected,
-                                    onSelected: (_) {
+                                    tooltip: s.tr(
+                                      es: 'Ver variantes',
+                                      en: 'Toggle variants',
+                                    ),
+                                    onPressed: () {
                                       setState(() {
-                                        _selectedVariantByProduct[item.id] =
-                                            variant.id;
+                                        if (isExpanded) {
+                                          _expandedProductIds.remove(item.id);
+                                        } else {
+                                          _expandedProductIds.add(item.id);
+                                        }
                                       });
                                     },
-                                  );
-                                }).toList(),
-                              ),
+                                  ),
+                              ],
+                            ),
+                            if (itemVariants.isNotEmpty && isExpanded) ...[
+                              const Divider(height: 20),
+                              for (final variant in itemVariants)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 6),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              '${entry.effectiveVariantLabel}: ${variant.optionValue}',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                                color: variant.stockCount <=
+                                                        variant.minThreshold
+                                                    ? theme.colorScheme.error
+                                                    : null,
+                                              ),
+                                            ),
+                                            Text(
+                                              'SKU: ${variant.sku} • Min: ${variant.minThreshold}',
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                color: Colors.grey,
+                                                fontFamily: 'monospace',
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(
+                                          Icons.remove_circle_outline,
+                                          size: 20,
+                                        ),
+                                        onPressed: variant.stockCount > 0
+                                            ? () {
+                                                HapticFeedback.lightImpact();
+                                                ref
+                                                    .read(
+                                                      inventoryNotifierProvider
+                                                          .notifier,
+                                                    )
+                                                    .updateStock(
+                                                      item.id,
+                                                      variant.stockCount - 1,
+                                                      variantId: variant.id,
+                                                    );
+                                              }
+                                            : null,
+                                      ),
+                                      SizedBox(
+                                        width: 32,
+                                        child: Text(
+                                          '${variant.stockCount}',
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(
+                                          Icons.add_circle_outline,
+                                          size: 20,
+                                        ),
+                                        onPressed: () {
+                                          HapticFeedback.lightImpact();
+                                          ref
+                                              .read(
+                                                inventoryNotifierProvider
+                                                    .notifier,
+                                              )
+                                              .updateStock(
+                                                item.id,
+                                                variant.stockCount + 1,
+                                                variantId: variant.id,
+                                              );
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                ),
                             ],
                           ],
                         ),
