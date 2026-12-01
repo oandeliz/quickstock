@@ -382,6 +382,9 @@ final authStateProvider =
   return AuthStateNotifier();
 });
 
+/// Alias for [authStateProvider] exposing the resolved Cognito [UserRole].
+final currentUserRoleProvider = authStateProvider;
+
 final currentUserProvider = FutureProvider<AuthUser?>((ref) async {
   ref.watch(authStateProvider);
   final repo = ref.watch(authRepositoryProvider);
