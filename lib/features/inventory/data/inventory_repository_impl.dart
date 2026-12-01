@@ -23,6 +23,21 @@ class InventoryRepositoryImpl implements InventoryRepository {
   }
 
   @override
+  Stream<List<ProductWithVariants>> watchSimilarProducts(
+    String category,
+    String excludeProductId, {
+    String? storeId,
+    int limit = 10,
+  }) {
+    return _db.watchSimilarProducts(
+      category: category,
+      excludeProductId: excludeProductId,
+      storeId: storeId,
+      limit: limit,
+    );
+  }
+
+  @override
   Stream<List<ProductVariant>> watchProductVariants() {
     return _db.watchAllProductVariants();
   }

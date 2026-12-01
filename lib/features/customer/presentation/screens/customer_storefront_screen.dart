@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/auth/data/auth_repository.dart';
 import 'package:quickstock/core/auth/domain/user_role.dart';
-import 'package:quickstock/core/database/app_database.dart';
 import 'package:quickstock/core/l10n/app_localizations.dart';
 import 'package:quickstock/core/l10n/language_toggle_button.dart';
 import 'package:quickstock/features/auth/presentation/screens/login_screen.dart';
@@ -12,6 +11,7 @@ import 'package:quickstock/features/cart/presentation/widgets/cart_sheet.dart';
 import 'package:quickstock/features/chat/data/chat_repository.dart';
 import 'package:quickstock/features/chat/presentation/screens/chat_conversation_screen.dart';
 import 'package:quickstock/features/chat/presentation/screens/chat_inbox_screen.dart';
+import 'package:quickstock/features/customer/presentation/screens/product_detail_screen.dart';
 import 'package:quickstock/features/inventory/presentation/providers/inventory_notifier.dart';
 import 'package:quickstock/features/inventory/presentation/widgets/product_media_thumbnail.dart';
 import 'package:quickstock/features/settings/presentation/providers/store_profile_provider.dart';
@@ -123,228 +123,6 @@ class CustomerStorefrontScreen extends ConsumerWidget {
               : null,
         ),
       ),
-    );
-  }
-
-  void _showProductDetailsSheet(
-    BuildContext context,
-    WidgetRef ref,
-    ProductsTableData product,
-  ) {
-    final theme = Theme.of(context);
-    final s = ref.read(appStringsProvider);
-    final isOutOfStock = product.stockCount <= 0;
-    final displayTitle = s.translateProductTitle(product.title);
-    final displayDesc = s.translateProductDescription(product.description);
-
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) {
-        String? selectedVariantId;
-        return Consumer(
-          builder: (sheetContext, sheetRef, _) {
-            final variants = sheetRef
-                    .watch(productVariantsByProductProvider(product.id))
-                    .valueOrNull ??
-                const <ProductVariant>[];
-            final mediaMap =
-                sheetRef.watch(productMediaMapProvider).valueOrNull ?? const {};
-            final productMedia = mediaMap[product.id];
-            ProductVariant? activeVariant;
-            if (variants.isNotEmpty) {
-              activeVariant = variants.firstWhere(
-                (v) => v.id == selectedVariantId,
-                orElse: () => variants.first,
-              );
-            }
-            final effectiveStock =
-                activeVariant?.stockCount ?? product.stockCount;
-            final effectiveOutOfStock = effectiveStock <= 0 || isOutOfStock;
-
-            return StatefulBuilder(
-              builder: (sheetContext, setSheetState) {
-                return SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Center(
-                          child: Container(
-                            width: 40,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: Colors.grey.shade400,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          children: [
-                            ProductMediaThumbnail(
-                              mediaUrl: productMedia?.mediaUrl,
-                              mediaType: productMedia?.mediaType ?? 'image',
-                              width: 72,
-                              height: 72,
-                              borderRadius: 14,
-                              iconSize: 34,
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    displayTitle,
-                                    style: const TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    s.tr(
-                                      es: '\$${product.price.toStringAsFixed(2)} • $effectiveStock disponibles',
-                                      en: '\$${product.price.toStringAsFixed(2)} • $effectiveStock in stock',
-                                    ),
-                                    style: TextStyle(
-                                      color: theme.colorScheme.primary,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (displayDesc != null &&
-                            displayDesc.trim().isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          Text(
-                            displayDesc,
-                            style: TextStyle(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                        if (variants.isNotEmpty) ...[
-                          const SizedBox(height: 14),
-                          Text(
-                            s.tr(es: 'Talla / Variante', en: 'Size / Variant'),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            children: variants.map((variant) {
-                              final isSelected = activeVariant?.id == variant.id;
-                              return ChoiceChip(
-                                label: Text(
-                                  '${variant.size} (${variant.stockCount})',
-                                ),
-                                selected: isSelected,
-                                onSelected: (_) {
-                                  setSheetState(() {
-                                    selectedVariantId = variant.id;
-                                  });
-                                },
-                              );
-                            }).toList(),
-                          ),
-                        ],
-                        const SizedBox(height: 20),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () {
-                                  Navigator.pop(sheetContext);
-                                  _openStoreChat(
-                                    context,
-                                    ref,
-                                    productTitle: displayTitle,
-                                  );
-                                },
-                                icon: const Icon(
-                                  Icons.chat_bubble_outline,
-                                  size: 18,
-                                ),
-                                label: Text(
-                                  s.tr(
-                                    es: 'Mensaje a Tienda',
-                                    en: 'Message Store',
-                                  ),
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 12,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: FilledButton.icon(
-                                onPressed: effectiveOutOfStock
-                                    ? null
-                                    : () {
-                                        ref
-                                            .read(
-                                              cartNotifierProvider.notifier,
-                                            )
-                                            .addItem(
-                                              product,
-                                              variant: activeVariant,
-                                            );
-                                        Navigator.pop(sheetContext);
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              s.tr(
-                                                es: '¡$displayTitle agregado al carrito!',
-                                                en: '${product.title} added to cart!',
-                                              ),
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                icon: const Icon(
-                                  Icons.add_shopping_cart,
-                                  size: 18,
-                                ),
-                                label: Text(
-                                  s.tr(
-                                    es: 'Agregar al Carrito',
-                                    en: 'Add to Cart',
-                                  ),
-                                ),
-                                style: FilledButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 12,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            );
-          },
-        );
-      },
     );
   }
 
@@ -591,8 +369,15 @@ class CustomerStorefrontScreen extends ConsumerWidget {
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: InkWell(
-                          onTap: () =>
-                              _showProductDetailsSheet(context, ref, product),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => ProductDetailScreen(
+                                  productId: product.id,
+                                ),
+                              ),
+                            );
+                          },
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [

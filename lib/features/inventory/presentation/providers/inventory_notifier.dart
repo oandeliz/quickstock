@@ -351,6 +351,16 @@ final productVariantsByProductProvider =
   return repository.watchVariantsForProduct(productId);
 });
 
+/// Streams similar products in the same [category], excluding [excludeProductId].
+final similarProductsProvider = StreamProvider.family<List<ProductWithVariants>,
+    ({String category, String excludeProductId})>((ref, args) {
+  final repository = ref.watch(inventoryRepositoryProvider);
+  return repository.watchSimilarProducts(
+    args.category,
+    args.excludeProductId,
+  );
+});
+
 /// Returns variants whose [stockCount] is below their [minThreshold].
 final lowStockVariantsProvider = Provider<List<ProductVariant>>((ref) {
   final variants = ref.watch(productVariantsProvider).valueOrNull ?? const [];

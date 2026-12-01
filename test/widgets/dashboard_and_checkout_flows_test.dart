@@ -10,6 +10,8 @@ import 'package:quickstock/features/cart/domain/cart_item.dart';
 import 'package:quickstock/features/cart/presentation/providers/cart_notifier.dart';
 import 'package:quickstock/features/cart/presentation/widgets/cart_badge_button.dart';
 import 'package:quickstock/features/customer/presentation/screens/customer_storefront_screen.dart';
+import 'package:quickstock/features/customer/presentation/screens/product_detail_screen.dart';
+import 'package:quickstock/features/customer/presentation/widgets/similar_items_carousel.dart';
 import 'package:quickstock/features/delivery/presentation/screens/driver_dashboard_screen.dart';
 import 'package:quickstock/features/inventory/presentation/providers/inventory_notifier.dart';
 import 'package:quickstock/features/navigation/presentation/screens/dev_role_shell.dart';
@@ -386,6 +388,100 @@ void main() {
         await tester.tap(find.text('Admin'));
         await tester.pumpAndSettle();
         expect(find.byType(AdminDashboardScreen), findsOneWidget);
+
+        await unmountTree(tester);
+      },
+    );
+
+    testWidgets(
+      'Storefront -> ProductDetailScreen: variant picker, SimilarItemsCarousel, and atomic variant checkout',
+      (tester) async {
+        final container = ProviderContainer(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(testDb),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final notifier = container.read(inventoryNotifierProvider.notifier);
+        await notifier.addNewProduct(
+          title: 'Trail Jacket',
+          category: 'Clothing',
+          price: 89.0,
+          stockCount: 5,
+          variantLabel: 'Size',
+          isSingleItem: false,
+          variants: [
+            const ProductVariantInput(
+              optionValue: 'S',
+              stockCount: 0,
+              sku: 'JKT-S',
+            ),
+            const ProductVariantInput(
+              optionValue: 'M',
+              stockCount: 5,
+              sku: 'JKT-M',
+            ),
+          ],
+        );
+        await notifier.addNewProduct(
+          title: 'Fleece Vest',
+          category: 'Clothing',
+          price: 49.0,
+          stockCount: 3,
+          isSingleItem: true,
+        );
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(
+              home: CustomerStorefrontScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Tap Trail Jacket card -> ProductDetailScreen
+        await tester.tap(find.text('Trail Jacket'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ProductDetailScreen), findsOneWidget);
+        expect(find.byType(SimilarItemsCarousel), findsOneWidget);
+        expect(find.text('Fleece Vest'), findsOneWidget);
+
+        // 0-stock variant 'S' is disabled; 'M' is auto-selected
+        final sChip = tester.widget<ChoiceChip>(
+          find.widgetWithText(ChoiceChip, 'S (Out)'),
+        );
+        expect(sChip.onSelected, isNull);
+
+        // Add to Cart
+        final addToCartBtn = find.text('Add to Cart');
+        await tester.ensureVisible(addToCartBtn);
+        await tester.tap(addToCartBtn);
+        await tester.pumpAndSettle();
+
+        final cart = container.read(cartNotifierProvider);
+        expect(cart.length, 1);
+        expect(cart.first.optionValue, 'M');
+        expect(cart.first.variantId, isNotNull);
+
+        // Open CartSheet and Checkout
+        await tester.tap(find.byType(CartBadgeButton));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Checkout'));
+        await tester.pumpAndSettle();
+
+        final orderItems = await testDb.select(testDb.orderItems).get();
+        expect(orderItems.length, 1);
+        expect(orderItems.first.variantId, cart.first.variantId);
+        expect(orderItems.first.optionValue, 'M');
+
+        final mVariant = await (testDb.select(testDb.productVariants)
+              ..where((v) => v.sku.equals('JKT-M')))
+            .getSingle();
+        expect(mVariant.stockCount, 4);
 
         await unmountTree(tester);
       },
