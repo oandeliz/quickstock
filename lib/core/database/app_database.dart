@@ -7,6 +7,36 @@ import 'tables/products_table.dart';
 
 part 'app_database.g.dart';
 
+class ProductWithVariants {
+  const ProductWithVariants({
+    required this.product,
+    required this.variants,
+  });
+
+  final ProductsTableData product;
+  final List<ProductVariant> variants;
+
+  int get totalStock => variants.isNotEmpty
+      ? variants.fold<int>(0, (sum, v) => sum + v.stockCount)
+      : product.stockCount;
+
+  bool get isSingleItem =>
+      product.variantLabel == null || product.variantLabel!.trim().isEmpty;
+
+  String get effectiveVariantLabel =>
+      (product.variantLabel != null && product.variantLabel!.trim().isNotEmpty)
+          ? product.variantLabel!.trim()
+          : 'Option';
+
+  bool get hasLowStockVariant => variants.isNotEmpty
+      ? variants.any((v) => v.stockCount < v.minThreshold)
+      : product.stockCount < 5;
+}
+
+extension ProductVariantCompat on ProductVariant {
+  String get size => optionValue;
+}
+
 @DriftDatabase(tables: [ProductsTable, OrdersTable, ProductVariants])
 class AppDatabase extends _$AppDatabase {
   final bool _seedDemoData;
@@ -40,7 +70,7 @@ class AppDatabase extends _$AppDatabase {
   ];
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -51,29 +81,12 @@ class AppDatabase extends _$AppDatabase {
           if (from < 2) {
             await m.createTable(productVariants);
           }
+          if (from < 3) {
+            await _migrateToV3(m);
+          }
         },
         beforeOpen: (details) async {
-          try {
-            await customStatement(
-              'CREATE TABLE IF NOT EXISTS product_variants ('
-              'id TEXT NOT NULL PRIMARY KEY, '
-              'product_id TEXT NOT NULL REFERENCES products_table (id) ON DELETE CASCADE, '
-              'size TEXT NOT NULL, '
-              'stock_count INTEGER NOT NULL, '
-              'min_threshold INTEGER NOT NULL DEFAULT 5, '
-              'sku TEXT NOT NULL'
-              ')',
-            );
-            await customStatement(
-              'CREATE TABLE IF NOT EXISTS product_media ('
-              'product_id TEXT NOT NULL PRIMARY KEY, '
-              'media_url TEXT NOT NULL, '
-              'media_type TEXT NOT NULL DEFAULT \'image\''
-              ')',
-            );
-          } catch (_) {
-            // Table already exists
-          }
+          await _ensureV3TablesAndColumns();
           if (_seedDemoData) {
             final existingProducts = await select(productsTable).get();
             if (existingProducts.isEmpty) {
@@ -84,6 +97,96 @@ class AppDatabase extends _$AppDatabase {
           }
         },
       );
+
+  Future<void> _migrateToV3(Migrator m) async {
+    for (final column in [
+      productsTable.storeId,
+      productsTable.category,
+      productsTable.variantLabel,
+    ]) {
+      try {
+        await m.addColumn(productsTable, column);
+      } catch (_) {
+        // Column may already exist from a prior partial migration
+      }
+    }
+
+    try {
+      final info = await customSelect('PRAGMA table_info(product_variants)').get();
+      final hasOptionValue =
+          info.any((row) => row.read<String>('name') == 'option_value');
+      if (!hasOptionValue) {
+        await customStatement(
+          'CREATE TABLE IF NOT EXISTS product_variants_v3 ('
+          'id TEXT NOT NULL PRIMARY KEY, '
+          'product_id TEXT NOT NULL REFERENCES products_table (id) ON DELETE CASCADE, '
+          'option_value TEXT NOT NULL, '
+          'stock_count INTEGER NOT NULL, '
+          'min_threshold INTEGER NOT NULL DEFAULT 5, '
+          'sku TEXT NOT NULL UNIQUE'
+          ')',
+        );
+        final hasSize = info.any((row) => row.read<String>('name') == 'size');
+        if (hasSize) {
+          await customStatement(
+            'INSERT OR IGNORE INTO product_variants_v3 '
+            '(id, product_id, option_value, stock_count, min_threshold, sku) '
+            'SELECT id, product_id, size, stock_count, min_threshold, sku FROM product_variants',
+          );
+        }
+        await customStatement('DROP TABLE IF EXISTS product_variants');
+        await customStatement(
+          'ALTER TABLE product_variants_v3 RENAME TO product_variants',
+        );
+      }
+    } catch (_) {
+      await m.createTable(productVariants);
+    }
+  }
+
+  Future<void> _ensureV3TablesAndColumns() async {
+    for (final ddl in [
+      "ALTER TABLE products_table ADD COLUMN store_id TEXT NOT NULL DEFAULT 'store_default'",
+      "ALTER TABLE products_table ADD COLUMN category TEXT NOT NULL DEFAULT 'General'",
+      'ALTER TABLE products_table ADD COLUMN variant_label TEXT',
+    ]) {
+      try {
+        await customStatement(ddl);
+      } catch (_) {
+        // Column already exists
+      }
+    }
+
+    try {
+      await customStatement(
+        'CREATE TABLE IF NOT EXISTS product_variants ('
+        'id TEXT NOT NULL PRIMARY KEY, '
+        'product_id TEXT NOT NULL REFERENCES products_table (id) ON DELETE CASCADE, '
+        'option_value TEXT NOT NULL, '
+        'stock_count INTEGER NOT NULL, '
+        'min_threshold INTEGER NOT NULL DEFAULT 5, '
+        'sku TEXT NOT NULL UNIQUE'
+        ')',
+      );
+      final info = await customSelect('PRAGMA table_info(product_variants)').get();
+      final hasOptionValue =
+          info.any((row) => row.read<String>('name') == 'option_value');
+      if (!hasOptionValue) {
+        await customStatement(
+          'ALTER TABLE product_variants RENAME COLUMN size TO option_value',
+        );
+      }
+      await customStatement(
+        'CREATE TABLE IF NOT EXISTS product_media ('
+        'product_id TEXT NOT NULL PRIMARY KEY, '
+        'media_url TEXT NOT NULL, '
+        'media_type TEXT NOT NULL DEFAULT \'image\''
+        ')',
+      );
+    } catch (_) {
+      // Tables/columns already up to date
+    }
+  }
 
   Future<void> _purgeLegacyDummyData() async {
     try {
@@ -108,52 +211,28 @@ class AppDatabase extends _$AppDatabase {
       b.insertAllOnConflictUpdate(productsTable, [
         ProductsTableCompanion.insert(
           id: 'sku_wireless_scanner_01',
+          storeId: const Value('store_default'),
           title: 'Industrial Barcode Scanner Pro',
+          category: const Value('Electronics'),
           description: const Value(
             'Rugged 2D QR & barcode scanner with Bluetooth 5.2.',
           ),
+          variantLabel: const Value('Size'),
           price: 149.99,
           stockCount: 24,
           isSynced: const Value(true),
         ),
         ProductsTableCompanion.insert(
           id: 'sku_thermal_printer_02',
+          storeId: const Value('store_default'),
           title: 'Thermal Shipping Label Printer',
+          category: const Value('Electronics'),
           description: const Value(
             'High-speed 4x6 direct thermal label printer.',
           ),
+          variantLabel: const Value('Model'),
           price: 189.50,
           stockCount: 12,
-          isSynced: const Value(true),
-        ),
-        ProductsTableCompanion.insert(
-          id: 'sku_smart_scale_03',
-          title: 'Digital Warehouse Freight Scale',
-          description: const Value(
-            'Heavy-duty platform scale up to 300 lbs capacity.',
-          ),
-          price: 94.00,
-          stockCount: 3,
-          isSynced: const Value(true),
-        ),
-        ProductsTableCompanion.insert(
-          id: 'sku_packing_tape_04',
-          title: 'Heavy-Duty Packing Tape (36-Pack)',
-          description: const Value(
-            'Reinforced acrylic adhesive rolls for outbound cartons.',
-          ),
-          price: 54.99,
-          stockCount: 42,
-          isSynced: const Value(true),
-        ),
-        ProductsTableCompanion.insert(
-          id: 'sku_pallet_wrap_05',
-          title: 'Stretch Pallet Wrap Film (4-Roll)',
-          description: const Value(
-            '80-gauge industrial cast stretch film, 18" x 1500 ft.',
-          ),
-          price: 68.00,
-          stockCount: 2,
           isSynced: const Value(true),
         ),
       ]);
@@ -166,7 +245,7 @@ class AppDatabase extends _$AppDatabase {
           ProductVariantsCompanion.insert(
             id: 'var_scanner_s',
             productId: 'sku_wireless_scanner_01',
-            size: 'S',
+            optionValue: 'S',
             stockCount: 6,
             minThreshold: const Value(3),
             sku: 'SCAN-01-S',
@@ -174,42 +253,10 @@ class AppDatabase extends _$AppDatabase {
           ProductVariantsCompanion.insert(
             id: 'var_scanner_m',
             productId: 'sku_wireless_scanner_01',
-            size: 'M',
+            optionValue: 'M',
             stockCount: 10,
             minThreshold: const Value(5),
             sku: 'SCAN-01-M',
-          ),
-          ProductVariantsCompanion.insert(
-            id: 'var_scanner_l',
-            productId: 'sku_wireless_scanner_01',
-            size: 'L',
-            stockCount: 8,
-            minThreshold: const Value(5),
-            sku: 'SCAN-01-L',
-          ),
-          ProductVariantsCompanion.insert(
-            id: 'var_printer_m',
-            productId: 'sku_thermal_printer_02',
-            size: 'M',
-            stockCount: 7,
-            minThreshold: const Value(4),
-            sku: 'PRNT-02-M',
-          ),
-          ProductVariantsCompanion.insert(
-            id: 'var_printer_l',
-            productId: 'sku_thermal_printer_02',
-            size: 'L',
-            stockCount: 5,
-            minThreshold: const Value(4),
-            sku: 'PRNT-02-L',
-          ),
-          ProductVariantsCompanion.insert(
-            id: 'var_scale_xl',
-            productId: 'sku_smart_scale_03',
-            size: 'XL',
-            stockCount: 3,
-            minThreshold: const Value(5),
-            sku: 'SCAL-03-XL',
           ),
         ]);
       });
@@ -227,29 +274,53 @@ class AppDatabase extends _$AppDatabase {
             totalAmount: 339.49,
             isSynced: const Value(true),
           ),
-          OrdersTableCompanion.insert(
-            id: 'ord_1002',
-            customerId: 'Metro Fulfillment Center',
-            status: OrderStatus.outForDelivery,
-            deliveryToken: 'QS-739204',
-            totalAmount: 149.99,
-            isSynced: const Value(true),
-          ),
-          OrdersTableCompanion.insert(
-            id: 'ord_1000',
-            customerId: 'Harbor Freight Depot',
-            status: OrderStatus.delivered,
-            deliveryToken: 'QS-119384',
-            totalAmount: 244.50,
-            isSynced: const Value(true),
-          ),
         ]);
       });
     }
   }
 
-  Stream<List<ProductsTableData>> watchAllProducts() {
-    return select(productsTable).watch();
+  Stream<List<ProductsTableData>> watchAllProducts({String? storeId}) {
+    final query = select(productsTable);
+    if (storeId != null && storeId.isNotEmpty) {
+      query.where((t) => t.storeId.equals(storeId));
+    }
+    return query.watch();
+  }
+
+  Stream<List<ProductWithVariants>> watchProductsWithVariants({
+    String? storeId,
+  }) {
+    final query = select(productsTable).join([
+      leftOuterJoin(
+        productVariants,
+        productVariants.productId.equalsExp(productsTable.id),
+      ),
+    ]);
+    if (storeId != null && storeId.isNotEmpty) {
+      query.where(productsTable.storeId.equals(storeId));
+    }
+
+    return query.watch().map((rows) {
+      final Map<String, ProductsTableData> productsById = {};
+      final Map<String, List<ProductVariant>> variantsByProductId = {};
+
+      for (final row in rows) {
+        final product = row.readTable(productsTable);
+        productsById.putIfAbsent(product.id, () => product);
+        final variant = row.readTableOrNull(productVariants);
+        if (variant != null) {
+          variantsByProductId.putIfAbsent(product.id, () => []).add(variant);
+        }
+      }
+
+      return [
+        for (final entry in productsById.entries)
+          ProductWithVariants(
+            product: entry.value,
+            variants: variantsByProductId[entry.key] ?? const [],
+          ),
+      ];
+    });
   }
 
   Stream<List<ProductVariant>> watchAllProductVariants() {
@@ -284,6 +355,23 @@ class AppDatabase extends _$AppDatabase {
             ..where((t) => t.productId.equals(productId)))
           .go();
       await (delete(productsTable)..where((t) => t.id.equals(productId))).go();
+    });
+  }
+
+  Future<void> replaceProductVariants({
+    required String productId,
+    required List<ProductVariantsCompanion> variants,
+  }) {
+    return transaction(() async {
+      await (delete(productVariants)
+            ..where((t) => t.productId.equals(productId)))
+          .go();
+      if (variants.isNotEmpty) {
+        await batch((b) {
+          b.insertAllOnConflictUpdate(productVariants, variants);
+        });
+      }
+      await _syncParentProductStockFromVariants(productId);
     });
   }
 
@@ -403,7 +491,6 @@ class AppDatabase extends _$AppDatabase {
         }
       }
 
-      // Check if productId itself is a variantId
       final directVariant = await (select(productVariants)
             ..where((t) => t.id.equals(productId)))
           .getSingleOrNull();

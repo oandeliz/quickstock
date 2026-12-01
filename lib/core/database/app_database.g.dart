@@ -18,6 +18,18 @@ class $ProductsTableTable extends ProductsTable
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _storeIdMeta = const VerificationMeta(
+    'storeId',
+  );
+  @override
+  late final GeneratedColumn<String> storeId = GeneratedColumn<String>(
+    'store_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('store_default'),
+  );
   static const VerificationMeta _titleMeta = const VerificationMeta('title');
   @override
   late final GeneratedColumn<String> title = GeneratedColumn<String>(
@@ -27,12 +39,35 @@ class $ProductsTableTable extends ProductsTable
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _categoryMeta = const VerificationMeta(
+    'category',
+  );
+  @override
+  late final GeneratedColumn<String> category = GeneratedColumn<String>(
+    'category',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('General'),
+  );
   static const VerificationMeta _descriptionMeta = const VerificationMeta(
     'description',
   );
   @override
   late final GeneratedColumn<String> description = GeneratedColumn<String>(
     'description',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _variantLabelMeta = const VerificationMeta(
+    'variantLabel',
+  );
+  @override
+  late final GeneratedColumn<String> variantLabel = GeneratedColumn<String>(
+    'variant_label',
     aliasedName,
     true,
     type: DriftSqlType.string,
@@ -88,8 +123,11 @@ class $ProductsTableTable extends ProductsTable
   @override
   List<GeneratedColumn> get $columns => [
     id,
+    storeId,
     title,
+    category,
     description,
+    variantLabel,
     price,
     stockCount,
     isSynced,
@@ -112,6 +150,12 @@ class $ProductsTableTable extends ProductsTable
     } else if (isInserting) {
       context.missing(_idMeta);
     }
+    if (data.containsKey('store_id')) {
+      context.handle(
+        _storeIdMeta,
+        storeId.isAcceptableOrUnknown(data['store_id']!, _storeIdMeta),
+      );
+    }
     if (data.containsKey('title')) {
       context.handle(
         _titleMeta,
@@ -120,12 +164,27 @@ class $ProductsTableTable extends ProductsTable
     } else if (isInserting) {
       context.missing(_titleMeta);
     }
+    if (data.containsKey('category')) {
+      context.handle(
+        _categoryMeta,
+        category.isAcceptableOrUnknown(data['category']!, _categoryMeta),
+      );
+    }
     if (data.containsKey('description')) {
       context.handle(
         _descriptionMeta,
         description.isAcceptableOrUnknown(
           data['description']!,
           _descriptionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('variant_label')) {
+      context.handle(
+        _variantLabelMeta,
+        variantLabel.isAcceptableOrUnknown(
+          data['variant_label']!,
+          _variantLabelMeta,
         ),
       );
     }
@@ -173,13 +232,25 @@ class $ProductsTableTable extends ProductsTable
         DriftSqlType.string,
         data['${effectivePrefix}id'],
       )!,
+      storeId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}store_id'],
+      )!,
       title: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}title'],
       )!,
+      category: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category'],
+      )!,
       description: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}description'],
+      ),
+      variantLabel: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}variant_label'],
       ),
       price: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
@@ -209,16 +280,22 @@ class $ProductsTableTable extends ProductsTable
 class ProductsTableData extends DataClass
     implements Insertable<ProductsTableData> {
   final String id;
+  final String storeId;
   final String title;
+  final String category;
   final String? description;
+  final String? variantLabel;
   final double price;
   final int stockCount;
   final bool isSynced;
   final DateTime lastUpdated;
   const ProductsTableData({
     required this.id,
+    required this.storeId,
     required this.title,
+    required this.category,
     this.description,
+    this.variantLabel,
     required this.price,
     required this.stockCount,
     required this.isSynced,
@@ -228,9 +305,14 @@ class ProductsTableData extends DataClass
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
+    map['store_id'] = Variable<String>(storeId);
     map['title'] = Variable<String>(title);
+    map['category'] = Variable<String>(category);
     if (!nullToAbsent || description != null) {
       map['description'] = Variable<String>(description);
+    }
+    if (!nullToAbsent || variantLabel != null) {
+      map['variant_label'] = Variable<String>(variantLabel);
     }
     map['price'] = Variable<double>(price);
     map['stock_count'] = Variable<int>(stockCount);
@@ -242,10 +324,15 @@ class ProductsTableData extends DataClass
   ProductsTableCompanion toCompanion(bool nullToAbsent) {
     return ProductsTableCompanion(
       id: Value(id),
+      storeId: Value(storeId),
       title: Value(title),
+      category: Value(category),
       description: description == null && nullToAbsent
           ? const Value.absent()
           : Value(description),
+      variantLabel: variantLabel == null && nullToAbsent
+          ? const Value.absent()
+          : Value(variantLabel),
       price: Value(price),
       stockCount: Value(stockCount),
       isSynced: Value(isSynced),
@@ -260,8 +347,11 @@ class ProductsTableData extends DataClass
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return ProductsTableData(
       id: serializer.fromJson<String>(json['id']),
+      storeId: serializer.fromJson<String>(json['storeId']),
       title: serializer.fromJson<String>(json['title']),
+      category: serializer.fromJson<String>(json['category']),
       description: serializer.fromJson<String?>(json['description']),
+      variantLabel: serializer.fromJson<String?>(json['variantLabel']),
       price: serializer.fromJson<double>(json['price']),
       stockCount: serializer.fromJson<int>(json['stockCount']),
       isSynced: serializer.fromJson<bool>(json['isSynced']),
@@ -273,8 +363,11 @@ class ProductsTableData extends DataClass
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
+      'storeId': serializer.toJson<String>(storeId),
       'title': serializer.toJson<String>(title),
+      'category': serializer.toJson<String>(category),
       'description': serializer.toJson<String?>(description),
+      'variantLabel': serializer.toJson<String?>(variantLabel),
       'price': serializer.toJson<double>(price),
       'stockCount': serializer.toJson<int>(stockCount),
       'isSynced': serializer.toJson<bool>(isSynced),
@@ -284,16 +377,22 @@ class ProductsTableData extends DataClass
 
   ProductsTableData copyWith({
     String? id,
+    String? storeId,
     String? title,
+    String? category,
     Value<String?> description = const Value.absent(),
+    Value<String?> variantLabel = const Value.absent(),
     double? price,
     int? stockCount,
     bool? isSynced,
     DateTime? lastUpdated,
   }) => ProductsTableData(
     id: id ?? this.id,
+    storeId: storeId ?? this.storeId,
     title: title ?? this.title,
+    category: category ?? this.category,
     description: description.present ? description.value : this.description,
+    variantLabel: variantLabel.present ? variantLabel.value : this.variantLabel,
     price: price ?? this.price,
     stockCount: stockCount ?? this.stockCount,
     isSynced: isSynced ?? this.isSynced,
@@ -302,10 +401,15 @@ class ProductsTableData extends DataClass
   ProductsTableData copyWithCompanion(ProductsTableCompanion data) {
     return ProductsTableData(
       id: data.id.present ? data.id.value : this.id,
+      storeId: data.storeId.present ? data.storeId.value : this.storeId,
       title: data.title.present ? data.title.value : this.title,
+      category: data.category.present ? data.category.value : this.category,
       description: data.description.present
           ? data.description.value
           : this.description,
+      variantLabel: data.variantLabel.present
+          ? data.variantLabel.value
+          : this.variantLabel,
       price: data.price.present ? data.price.value : this.price,
       stockCount: data.stockCount.present
           ? data.stockCount.value
@@ -321,8 +425,11 @@ class ProductsTableData extends DataClass
   String toString() {
     return (StringBuffer('ProductsTableData(')
           ..write('id: $id, ')
+          ..write('storeId: $storeId, ')
           ..write('title: $title, ')
+          ..write('category: $category, ')
           ..write('description: $description, ')
+          ..write('variantLabel: $variantLabel, ')
           ..write('price: $price, ')
           ..write('stockCount: $stockCount, ')
           ..write('isSynced: $isSynced, ')
@@ -334,8 +441,11 @@ class ProductsTableData extends DataClass
   @override
   int get hashCode => Object.hash(
     id,
+    storeId,
     title,
+    category,
     description,
+    variantLabel,
     price,
     stockCount,
     isSynced,
@@ -346,8 +456,11 @@ class ProductsTableData extends DataClass
       identical(this, other) ||
       (other is ProductsTableData &&
           other.id == this.id &&
+          other.storeId == this.storeId &&
           other.title == this.title &&
+          other.category == this.category &&
           other.description == this.description &&
+          other.variantLabel == this.variantLabel &&
           other.price == this.price &&
           other.stockCount == this.stockCount &&
           other.isSynced == this.isSynced &&
@@ -356,8 +469,11 @@ class ProductsTableData extends DataClass
 
 class ProductsTableCompanion extends UpdateCompanion<ProductsTableData> {
   final Value<String> id;
+  final Value<String> storeId;
   final Value<String> title;
+  final Value<String> category;
   final Value<String?> description;
+  final Value<String?> variantLabel;
   final Value<double> price;
   final Value<int> stockCount;
   final Value<bool> isSynced;
@@ -365,8 +481,11 @@ class ProductsTableCompanion extends UpdateCompanion<ProductsTableData> {
   final Value<int> rowid;
   const ProductsTableCompanion({
     this.id = const Value.absent(),
+    this.storeId = const Value.absent(),
     this.title = const Value.absent(),
+    this.category = const Value.absent(),
     this.description = const Value.absent(),
+    this.variantLabel = const Value.absent(),
     this.price = const Value.absent(),
     this.stockCount = const Value.absent(),
     this.isSynced = const Value.absent(),
@@ -375,8 +494,11 @@ class ProductsTableCompanion extends UpdateCompanion<ProductsTableData> {
   });
   ProductsTableCompanion.insert({
     required String id,
+    this.storeId = const Value.absent(),
     required String title,
+    this.category = const Value.absent(),
     this.description = const Value.absent(),
+    this.variantLabel = const Value.absent(),
     required double price,
     required int stockCount,
     this.isSynced = const Value.absent(),
@@ -388,8 +510,11 @@ class ProductsTableCompanion extends UpdateCompanion<ProductsTableData> {
        stockCount = Value(stockCount);
   static Insertable<ProductsTableData> custom({
     Expression<String>? id,
+    Expression<String>? storeId,
     Expression<String>? title,
+    Expression<String>? category,
     Expression<String>? description,
+    Expression<String>? variantLabel,
     Expression<double>? price,
     Expression<int>? stockCount,
     Expression<bool>? isSynced,
@@ -398,8 +523,11 @@ class ProductsTableCompanion extends UpdateCompanion<ProductsTableData> {
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
+      if (storeId != null) 'store_id': storeId,
       if (title != null) 'title': title,
+      if (category != null) 'category': category,
       if (description != null) 'description': description,
+      if (variantLabel != null) 'variant_label': variantLabel,
       if (price != null) 'price': price,
       if (stockCount != null) 'stock_count': stockCount,
       if (isSynced != null) 'is_synced': isSynced,
@@ -410,8 +538,11 @@ class ProductsTableCompanion extends UpdateCompanion<ProductsTableData> {
 
   ProductsTableCompanion copyWith({
     Value<String>? id,
+    Value<String>? storeId,
     Value<String>? title,
+    Value<String>? category,
     Value<String?>? description,
+    Value<String?>? variantLabel,
     Value<double>? price,
     Value<int>? stockCount,
     Value<bool>? isSynced,
@@ -420,8 +551,11 @@ class ProductsTableCompanion extends UpdateCompanion<ProductsTableData> {
   }) {
     return ProductsTableCompanion(
       id: id ?? this.id,
+      storeId: storeId ?? this.storeId,
       title: title ?? this.title,
+      category: category ?? this.category,
       description: description ?? this.description,
+      variantLabel: variantLabel ?? this.variantLabel,
       price: price ?? this.price,
       stockCount: stockCount ?? this.stockCount,
       isSynced: isSynced ?? this.isSynced,
@@ -436,11 +570,20 @@ class ProductsTableCompanion extends UpdateCompanion<ProductsTableData> {
     if (id.present) {
       map['id'] = Variable<String>(id.value);
     }
+    if (storeId.present) {
+      map['store_id'] = Variable<String>(storeId.value);
+    }
     if (title.present) {
       map['title'] = Variable<String>(title.value);
     }
+    if (category.present) {
+      map['category'] = Variable<String>(category.value);
+    }
     if (description.present) {
       map['description'] = Variable<String>(description.value);
+    }
+    if (variantLabel.present) {
+      map['variant_label'] = Variable<String>(variantLabel.value);
     }
     if (price.present) {
       map['price'] = Variable<double>(price.value);
@@ -464,8 +607,11 @@ class ProductsTableCompanion extends UpdateCompanion<ProductsTableData> {
   String toString() {
     return (StringBuffer('ProductsTableCompanion(')
           ..write('id: $id, ')
+          ..write('storeId: $storeId, ')
           ..write('title: $title, ')
+          ..write('category: $category, ')
           ..write('description: $description, ')
+          ..write('variantLabel: $variantLabel, ')
           ..write('price: $price, ')
           ..write('stockCount: $stockCount, ')
           ..write('isSynced: $isSynced, ')
@@ -985,10 +1131,12 @@ class $ProductVariantsTable extends ProductVariants
       'REFERENCES products_table (id) ON DELETE CASCADE',
     ),
   );
-  static const VerificationMeta _sizeMeta = const VerificationMeta('size');
+  static const VerificationMeta _optionValueMeta = const VerificationMeta(
+    'optionValue',
+  );
   @override
-  late final GeneratedColumn<String> size = GeneratedColumn<String>(
-    'size',
+  late final GeneratedColumn<String> optionValue = GeneratedColumn<String>(
+    'option_value',
     aliasedName,
     false,
     type: DriftSqlType.string,
@@ -1025,12 +1173,13 @@ class $ProductVariantsTable extends ProductVariants
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
   );
   @override
   List<GeneratedColumn> get $columns => [
     id,
     productId,
-    size,
+    optionValue,
     stockCount,
     minThreshold,
     sku,
@@ -1060,13 +1209,16 @@ class $ProductVariantsTable extends ProductVariants
     } else if (isInserting) {
       context.missing(_productIdMeta);
     }
-    if (data.containsKey('size')) {
+    if (data.containsKey('option_value')) {
       context.handle(
-        _sizeMeta,
-        size.isAcceptableOrUnknown(data['size']!, _sizeMeta),
+        _optionValueMeta,
+        optionValue.isAcceptableOrUnknown(
+          data['option_value']!,
+          _optionValueMeta,
+        ),
       );
     } else if (isInserting) {
-      context.missing(_sizeMeta);
+      context.missing(_optionValueMeta);
     }
     if (data.containsKey('stock_count')) {
       context.handle(
@@ -1110,9 +1262,9 @@ class $ProductVariantsTable extends ProductVariants
         DriftSqlType.string,
         data['${effectivePrefix}product_id'],
       )!,
-      size: attachedDatabase.typeMapping.read(
+      optionValue: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}size'],
+        data['${effectivePrefix}option_value'],
       )!,
       stockCount: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
@@ -1138,14 +1290,14 @@ class $ProductVariantsTable extends ProductVariants
 class ProductVariant extends DataClass implements Insertable<ProductVariant> {
   final String id;
   final String productId;
-  final String size;
+  final String optionValue;
   final int stockCount;
   final int minThreshold;
   final String sku;
   const ProductVariant({
     required this.id,
     required this.productId,
-    required this.size,
+    required this.optionValue,
     required this.stockCount,
     required this.minThreshold,
     required this.sku,
@@ -1155,7 +1307,7 @@ class ProductVariant extends DataClass implements Insertable<ProductVariant> {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['product_id'] = Variable<String>(productId);
-    map['size'] = Variable<String>(size);
+    map['option_value'] = Variable<String>(optionValue);
     map['stock_count'] = Variable<int>(stockCount);
     map['min_threshold'] = Variable<int>(minThreshold);
     map['sku'] = Variable<String>(sku);
@@ -1166,7 +1318,7 @@ class ProductVariant extends DataClass implements Insertable<ProductVariant> {
     return ProductVariantsCompanion(
       id: Value(id),
       productId: Value(productId),
-      size: Value(size),
+      optionValue: Value(optionValue),
       stockCount: Value(stockCount),
       minThreshold: Value(minThreshold),
       sku: Value(sku),
@@ -1181,7 +1333,7 @@ class ProductVariant extends DataClass implements Insertable<ProductVariant> {
     return ProductVariant(
       id: serializer.fromJson<String>(json['id']),
       productId: serializer.fromJson<String>(json['productId']),
-      size: serializer.fromJson<String>(json['size']),
+      optionValue: serializer.fromJson<String>(json['optionValue']),
       stockCount: serializer.fromJson<int>(json['stockCount']),
       minThreshold: serializer.fromJson<int>(json['minThreshold']),
       sku: serializer.fromJson<String>(json['sku']),
@@ -1193,7 +1345,7 @@ class ProductVariant extends DataClass implements Insertable<ProductVariant> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'productId': serializer.toJson<String>(productId),
-      'size': serializer.toJson<String>(size),
+      'optionValue': serializer.toJson<String>(optionValue),
       'stockCount': serializer.toJson<int>(stockCount),
       'minThreshold': serializer.toJson<int>(minThreshold),
       'sku': serializer.toJson<String>(sku),
@@ -1203,14 +1355,14 @@ class ProductVariant extends DataClass implements Insertable<ProductVariant> {
   ProductVariant copyWith({
     String? id,
     String? productId,
-    String? size,
+    String? optionValue,
     int? stockCount,
     int? minThreshold,
     String? sku,
   }) => ProductVariant(
     id: id ?? this.id,
     productId: productId ?? this.productId,
-    size: size ?? this.size,
+    optionValue: optionValue ?? this.optionValue,
     stockCount: stockCount ?? this.stockCount,
     minThreshold: minThreshold ?? this.minThreshold,
     sku: sku ?? this.sku,
@@ -1219,7 +1371,9 @@ class ProductVariant extends DataClass implements Insertable<ProductVariant> {
     return ProductVariant(
       id: data.id.present ? data.id.value : this.id,
       productId: data.productId.present ? data.productId.value : this.productId,
-      size: data.size.present ? data.size.value : this.size,
+      optionValue: data.optionValue.present
+          ? data.optionValue.value
+          : this.optionValue,
       stockCount: data.stockCount.present
           ? data.stockCount.value
           : this.stockCount,
@@ -1235,7 +1389,7 @@ class ProductVariant extends DataClass implements Insertable<ProductVariant> {
     return (StringBuffer('ProductVariant(')
           ..write('id: $id, ')
           ..write('productId: $productId, ')
-          ..write('size: $size, ')
+          ..write('optionValue: $optionValue, ')
           ..write('stockCount: $stockCount, ')
           ..write('minThreshold: $minThreshold, ')
           ..write('sku: $sku')
@@ -1245,14 +1399,14 @@ class ProductVariant extends DataClass implements Insertable<ProductVariant> {
 
   @override
   int get hashCode =>
-      Object.hash(id, productId, size, stockCount, minThreshold, sku);
+      Object.hash(id, productId, optionValue, stockCount, minThreshold, sku);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is ProductVariant &&
           other.id == this.id &&
           other.productId == this.productId &&
-          other.size == this.size &&
+          other.optionValue == this.optionValue &&
           other.stockCount == this.stockCount &&
           other.minThreshold == this.minThreshold &&
           other.sku == this.sku);
@@ -1261,7 +1415,7 @@ class ProductVariant extends DataClass implements Insertable<ProductVariant> {
 class ProductVariantsCompanion extends UpdateCompanion<ProductVariant> {
   final Value<String> id;
   final Value<String> productId;
-  final Value<String> size;
+  final Value<String> optionValue;
   final Value<int> stockCount;
   final Value<int> minThreshold;
   final Value<String> sku;
@@ -1269,7 +1423,7 @@ class ProductVariantsCompanion extends UpdateCompanion<ProductVariant> {
   const ProductVariantsCompanion({
     this.id = const Value.absent(),
     this.productId = const Value.absent(),
-    this.size = const Value.absent(),
+    this.optionValue = const Value.absent(),
     this.stockCount = const Value.absent(),
     this.minThreshold = const Value.absent(),
     this.sku = const Value.absent(),
@@ -1278,20 +1432,20 @@ class ProductVariantsCompanion extends UpdateCompanion<ProductVariant> {
   ProductVariantsCompanion.insert({
     required String id,
     required String productId,
-    required String size,
+    required String optionValue,
     required int stockCount,
     this.minThreshold = const Value.absent(),
     required String sku,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        productId = Value(productId),
-       size = Value(size),
+       optionValue = Value(optionValue),
        stockCount = Value(stockCount),
        sku = Value(sku);
   static Insertable<ProductVariant> custom({
     Expression<String>? id,
     Expression<String>? productId,
-    Expression<String>? size,
+    Expression<String>? optionValue,
     Expression<int>? stockCount,
     Expression<int>? minThreshold,
     Expression<String>? sku,
@@ -1300,7 +1454,7 @@ class ProductVariantsCompanion extends UpdateCompanion<ProductVariant> {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (productId != null) 'product_id': productId,
-      if (size != null) 'size': size,
+      if (optionValue != null) 'option_value': optionValue,
       if (stockCount != null) 'stock_count': stockCount,
       if (minThreshold != null) 'min_threshold': minThreshold,
       if (sku != null) 'sku': sku,
@@ -1311,7 +1465,7 @@ class ProductVariantsCompanion extends UpdateCompanion<ProductVariant> {
   ProductVariantsCompanion copyWith({
     Value<String>? id,
     Value<String>? productId,
-    Value<String>? size,
+    Value<String>? optionValue,
     Value<int>? stockCount,
     Value<int>? minThreshold,
     Value<String>? sku,
@@ -1320,7 +1474,7 @@ class ProductVariantsCompanion extends UpdateCompanion<ProductVariant> {
     return ProductVariantsCompanion(
       id: id ?? this.id,
       productId: productId ?? this.productId,
-      size: size ?? this.size,
+      optionValue: optionValue ?? this.optionValue,
       stockCount: stockCount ?? this.stockCount,
       minThreshold: minThreshold ?? this.minThreshold,
       sku: sku ?? this.sku,
@@ -1337,8 +1491,8 @@ class ProductVariantsCompanion extends UpdateCompanion<ProductVariant> {
     if (productId.present) {
       map['product_id'] = Variable<String>(productId.value);
     }
-    if (size.present) {
-      map['size'] = Variable<String>(size.value);
+    if (optionValue.present) {
+      map['option_value'] = Variable<String>(optionValue.value);
     }
     if (stockCount.present) {
       map['stock_count'] = Variable<int>(stockCount.value);
@@ -1360,7 +1514,7 @@ class ProductVariantsCompanion extends UpdateCompanion<ProductVariant> {
     return (StringBuffer('ProductVariantsCompanion(')
           ..write('id: $id, ')
           ..write('productId: $productId, ')
-          ..write('size: $size, ')
+          ..write('optionValue: $optionValue, ')
           ..write('stockCount: $stockCount, ')
           ..write('minThreshold: $minThreshold, ')
           ..write('sku: $sku, ')
@@ -1402,8 +1556,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
 typedef $$ProductsTableTableCreateCompanionBuilder =
     ProductsTableCompanion Function({
       required String id,
+      Value<String> storeId,
       required String title,
+      Value<String> category,
       Value<String?> description,
+      Value<String?> variantLabel,
       required double price,
       required int stockCount,
       Value<bool> isSynced,
@@ -1413,8 +1570,11 @@ typedef $$ProductsTableTableCreateCompanionBuilder =
 typedef $$ProductsTableTableUpdateCompanionBuilder =
     ProductsTableCompanion Function({
       Value<String> id,
+      Value<String> storeId,
       Value<String> title,
+      Value<String> category,
       Value<String?> description,
+      Value<String?> variantLabel,
       Value<double> price,
       Value<int> stockCount,
       Value<bool> isSynced,
@@ -1469,13 +1629,28 @@ class $$ProductsTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get storeId => $composableBuilder(
+    column: $table.storeId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get title => $composableBuilder(
     column: $table.title,
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get description => $composableBuilder(
     column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get variantLabel => $composableBuilder(
+    column: $table.variantLabel,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1539,13 +1714,28 @@ class $$ProductsTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get storeId => $composableBuilder(
+    column: $table.storeId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get title => $composableBuilder(
     column: $table.title,
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get description => $composableBuilder(
     column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get variantLabel => $composableBuilder(
+    column: $table.variantLabel,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -1582,11 +1772,22 @@ class $$ProductsTableTableAnnotationComposer
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
+  GeneratedColumn<String> get storeId =>
+      $composableBuilder(column: $table.storeId, builder: (column) => column);
+
   GeneratedColumn<String> get title =>
       $composableBuilder(column: $table.title, builder: (column) => column);
 
+  GeneratedColumn<String> get category =>
+      $composableBuilder(column: $table.category, builder: (column) => column);
+
   GeneratedColumn<String> get description => $composableBuilder(
     column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get variantLabel => $composableBuilder(
+    column: $table.variantLabel,
     builder: (column) => column,
   );
 
@@ -1661,8 +1862,11 @@ class $$ProductsTableTableTableManager
           updateCompanionCallback:
               ({
                 Value<String> id = const Value.absent(),
+                Value<String> storeId = const Value.absent(),
                 Value<String> title = const Value.absent(),
+                Value<String> category = const Value.absent(),
                 Value<String?> description = const Value.absent(),
+                Value<String?> variantLabel = const Value.absent(),
                 Value<double> price = const Value.absent(),
                 Value<int> stockCount = const Value.absent(),
                 Value<bool> isSynced = const Value.absent(),
@@ -1670,8 +1874,11 @@ class $$ProductsTableTableTableManager
                 Value<int> rowid = const Value.absent(),
               }) => ProductsTableCompanion(
                 id: id,
+                storeId: storeId,
                 title: title,
+                category: category,
                 description: description,
+                variantLabel: variantLabel,
                 price: price,
                 stockCount: stockCount,
                 isSynced: isSynced,
@@ -1681,8 +1888,11 @@ class $$ProductsTableTableTableManager
           createCompanionCallback:
               ({
                 required String id,
+                Value<String> storeId = const Value.absent(),
                 required String title,
+                Value<String> category = const Value.absent(),
                 Value<String?> description = const Value.absent(),
+                Value<String?> variantLabel = const Value.absent(),
                 required double price,
                 required int stockCount,
                 Value<bool> isSynced = const Value.absent(),
@@ -1690,8 +1900,11 @@ class $$ProductsTableTableTableManager
                 Value<int> rowid = const Value.absent(),
               }) => ProductsTableCompanion.insert(
                 id: id,
+                storeId: storeId,
                 title: title,
+                category: category,
                 description: description,
+                variantLabel: variantLabel,
                 price: price,
                 stockCount: stockCount,
                 isSynced: isSynced,
@@ -2005,7 +2218,7 @@ typedef $$ProductVariantsTableCreateCompanionBuilder =
     ProductVariantsCompanion Function({
       required String id,
       required String productId,
-      required String size,
+      required String optionValue,
       required int stockCount,
       Value<int> minThreshold,
       required String sku,
@@ -2015,7 +2228,7 @@ typedef $$ProductVariantsTableUpdateCompanionBuilder =
     ProductVariantsCompanion Function({
       Value<String> id,
       Value<String> productId,
-      Value<String> size,
+      Value<String> optionValue,
       Value<int> stockCount,
       Value<int> minThreshold,
       Value<String> sku,
@@ -2065,8 +2278,8 @@ class $$ProductVariantsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get size => $composableBuilder(
-    column: $table.size,
+  ColumnFilters<String> get optionValue => $composableBuilder(
+    column: $table.optionValue,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2123,8 +2336,8 @@ class $$ProductVariantsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get size => $composableBuilder(
-    column: $table.size,
+  ColumnOrderings<String> get optionValue => $composableBuilder(
+    column: $table.optionValue,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -2179,8 +2392,10 @@ class $$ProductVariantsTableAnnotationComposer
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
-  GeneratedColumn<String> get size =>
-      $composableBuilder(column: $table.size, builder: (column) => column);
+  GeneratedColumn<String> get optionValue => $composableBuilder(
+    column: $table.optionValue,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<int> get stockCount => $composableBuilder(
     column: $table.stockCount,
@@ -2251,7 +2466,7 @@ class $$ProductVariantsTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> productId = const Value.absent(),
-                Value<String> size = const Value.absent(),
+                Value<String> optionValue = const Value.absent(),
                 Value<int> stockCount = const Value.absent(),
                 Value<int> minThreshold = const Value.absent(),
                 Value<String> sku = const Value.absent(),
@@ -2259,7 +2474,7 @@ class $$ProductVariantsTableTableManager
               }) => ProductVariantsCompanion(
                 id: id,
                 productId: productId,
-                size: size,
+                optionValue: optionValue,
                 stockCount: stockCount,
                 minThreshold: minThreshold,
                 sku: sku,
@@ -2269,7 +2484,7 @@ class $$ProductVariantsTableTableManager
               ({
                 required String id,
                 required String productId,
-                required String size,
+                required String optionValue,
                 required int stockCount,
                 Value<int> minThreshold = const Value.absent(),
                 required String sku,
@@ -2277,7 +2492,7 @@ class $$ProductVariantsTableTableManager
               }) => ProductVariantsCompanion.insert(
                 id: id,
                 productId: productId,
-                size: size,
+                optionValue: optionValue,
                 stockCount: stockCount,
                 minThreshold: minThreshold,
                 sku: sku,

@@ -2,8 +2,12 @@ import 'package:drift/drift.dart';
 
 class ProductsTable extends Table {
   TextColumn get id => text()();
+  TextColumn get storeId =>
+      text().withDefault(const Constant('store_default'))();
   TextColumn get title => text()();
+  TextColumn get category => text().withDefault(const Constant('General'))();
   TextColumn get description => text().nullable()();
+  TextColumn get variantLabel => text().nullable()();
   RealColumn get price => real()();
   IntColumn get stockCount => integer()();
   BoolColumn get isSynced => boolean().withDefault(const Constant(false))();
