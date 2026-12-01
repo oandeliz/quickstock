@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import 'connection/connection.dart';
+import 'tables/order_items_table.dart';
 import 'tables/orders_table.dart';
 import 'tables/product_variants.dart';
 import 'tables/products_table.dart';
@@ -37,7 +38,7 @@ extension ProductVariantCompat on ProductVariant {
   String get size => optionValue;
 }
 
-@DriftDatabase(tables: [ProductsTable, OrdersTable, ProductVariants])
+@DriftDatabase(tables: [ProductsTable, OrdersTable, ProductVariants, OrderItems])
 class AppDatabase extends _$AppDatabase {
   final bool _seedDemoData;
 
@@ -70,7 +71,7 @@ class AppDatabase extends _$AppDatabase {
   ];
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -83,6 +84,9 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 3) {
             await _migrateToV3(m);
+          }
+          if (from < 4) {
+            await m.createTable(orderItems);
           }
         },
         beforeOpen: (details) async {
@@ -181,6 +185,18 @@ class AppDatabase extends _$AppDatabase {
         'product_id TEXT NOT NULL PRIMARY KEY, '
         'media_url TEXT NOT NULL, '
         'media_type TEXT NOT NULL DEFAULT \'image\''
+        ')',
+      );
+      await customStatement(
+        'CREATE TABLE IF NOT EXISTS order_items ('
+        'id TEXT NOT NULL PRIMARY KEY, '
+        'order_id TEXT NOT NULL REFERENCES orders_table (id) ON DELETE CASCADE, '
+        'product_id TEXT NOT NULL, '
+        'variant_id TEXT, '
+        'option_value TEXT, '
+        'product_title TEXT NOT NULL, '
+        'unit_price REAL NOT NULL, '
+        'quantity INTEGER NOT NULL'
         ')',
       );
     } catch (_) {
@@ -323,6 +339,26 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
+  Stream<List<ProductWithVariants>> watchSimilarProducts({
+    required String category,
+    required String excludeProductId,
+    String? storeId,
+    int limit = 10,
+  }) {
+    return watchProductsWithVariants(storeId: storeId).map((all) {
+      final normalizedCat = category.trim().toLowerCase();
+      final matches = all
+          .where(
+            (item) =>
+                item.product.id != excludeProductId &&
+                item.product.category.trim().toLowerCase() == normalizedCat,
+          )
+          .take(limit)
+          .toList();
+      return matches;
+    });
+  }
+
   Stream<List<ProductVariant>> watchAllProductVariants() {
     return select(productVariants).watch();
   }
@@ -403,6 +439,18 @@ class AppDatabase extends _$AppDatabase {
         'media_type TEXT NOT NULL DEFAULT \'image\''
         ')',
       );
+      await customStatement(
+        'CREATE TABLE IF NOT EXISTS order_items ('
+        'id TEXT NOT NULL PRIMARY KEY, '
+        'order_id TEXT NOT NULL REFERENCES orders_table (id) ON DELETE CASCADE, '
+        'product_id TEXT NOT NULL, '
+        'variant_id TEXT, '
+        'option_value TEXT, '
+        'product_title TEXT NOT NULL, '
+        'unit_price REAL NOT NULL, '
+        'quantity INTEGER NOT NULL'
+        ')',
+      );
       final rows = await customSelect(
         'SELECT product_id, media_url, media_type FROM product_media',
       ).get();
@@ -464,6 +512,84 @@ class AppDatabase extends _$AppDatabase {
         await _syncParentProductStockFromVariants(variant.productId);
       } else {
         throw Exception('Insufficient variant stock');
+      }
+    });
+  }
+
+  Future<void> placeOrderAtomic({
+    required String orderId,
+    required String customerId,
+    required String deliveryToken,
+    required double totalAmount,
+    required List<
+        ({
+          String productId,
+          String? variantId,
+          String? optionValue,
+          String title,
+          double unitPrice,
+          int quantity,
+        })> items,
+  }) {
+    return transaction(() async {
+      await into(ordersTable).insert(
+        OrdersTableCompanion.insert(
+          id: orderId,
+          customerId: customerId,
+          status: OrderStatus.pending,
+          deliveryToken: deliveryToken,
+          totalAmount: totalAmount,
+        ),
+      );
+
+      for (var i = 0; i < items.length; i++) {
+        final item = items[i];
+        final lineId = 'oi_${orderId}_$i';
+        await into(orderItems).insert(
+          OrderItemsCompanion.insert(
+            id: lineId,
+            orderId: orderId,
+            productId: item.productId,
+            variantId: item.variantId != null && item.variantId!.isNotEmpty
+                ? Value(item.variantId)
+                : const Value.absent(),
+            optionValue:
+                item.optionValue != null && item.optionValue!.isNotEmpty
+                    ? Value(item.optionValue)
+                    : const Value.absent(),
+            productTitle: item.title,
+            unitPrice: item.unitPrice,
+            quantity: item.quantity,
+          ),
+        );
+
+        if (item.variantId != null && item.variantId!.isNotEmpty) {
+          final variant = await (select(productVariants)
+                ..where((t) => t.id.equals(item.variantId!)))
+              .getSingleOrNull();
+          if (variant != null) {
+            if (variant.stockCount < item.quantity) {
+              throw Exception('Insufficient variant stock');
+            }
+            await update(productVariants).replace(
+              variant.copyWith(stockCount: variant.stockCount - item.quantity),
+            );
+            await _syncParentProductStockFromVariants(variant.productId);
+            continue;
+          }
+        }
+
+        final product = await (select(productsTable)
+              ..where((t) => t.id.equals(item.productId)))
+            .getSingleOrNull();
+        if (product != null) {
+          if (product.stockCount < item.quantity) {
+            throw Exception('Insufficient stock');
+          }
+          await update(productsTable).replace(
+            product.copyWith(stockCount: product.stockCount - item.quantity),
+          );
+        }
       }
     });
   }

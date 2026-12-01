@@ -14,7 +14,8 @@ class CartItem {
   CartItem({
     String? productId,
     this.variantId,
-    this.size,
+    String? optionValue,
+    String? size,
     String? name,
     double? unitPrice,
     required this.quantity,
@@ -22,9 +23,13 @@ class CartItem {
     this.storeId = 'store_default',
     ProductsTableData? product,
   })  : _productData = product,
+        size = optionValue ?? size,
         productId = productId ?? product?.id ?? '',
         name = name ?? product?.title ?? '',
         unitPrice = unitPrice ?? product?.price ?? 0.0;
+
+  /// Selected variant option label (e.g. `'M'`, `'128GB'`, `'Standard'`).
+  String? get optionValue => size;
 
   /// Unique cart line identifier combining [variantId] (when present) or [productId].
   String get cartLineKey =>

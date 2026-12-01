@@ -12,12 +12,13 @@ class CartNotifier extends Notifier<List<CartItem>> {
     Object itemOrProduct, {
     ProductVariant? variant,
     String? variantId,
+    String? optionValue,
     String? size,
     String? imageUrl,
     String storeId = 'store_default',
   }) {
     final resolvedVariantId = variant?.id ?? variantId;
-    final resolvedSize = variant?.size ?? size;
+    final resolvedSize = variant?.optionValue ?? optionValue ?? size;
 
     final CartItem incoming = switch (itemOrProduct) {
       CartItem item => item.copyWith(

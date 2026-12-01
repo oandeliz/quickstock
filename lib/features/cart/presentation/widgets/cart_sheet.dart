@@ -1,8 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quickstock/core/database/app_database.dart';
-import 'package:quickstock/core/database/tables/orders_table.dart';
 import 'package:quickstock/core/l10n/app_localizations.dart';
 import 'package:quickstock/core/providers/database_provider.dart';
 import 'package:quickstock/features/cart/presentation/providers/cart_notifier.dart';
@@ -44,27 +42,23 @@ class _CartSheetState extends ConsumerState<CartSheet> {
       final orderId = 'ORD-${DateTime.now().millisecondsSinceEpoch}';
       final db = ref.read(appDatabaseProvider);
 
-      await db.into(db.ordersTable).insert(
-            OrdersTableCompanion.insert(
-              id: orderId,
-              customerId: 'GUEST',
-              status: OrderStatus.pending,
-              deliveryToken: token,
-              totalAmount: subtotal,
+      await db.placeOrderAtomic(
+        orderId: orderId,
+        customerId: 'GUEST',
+        deliveryToken: token,
+        totalAmount: subtotal,
+        items: [
+          for (final item in cartItems)
+            (
+              productId: item.productId,
+              variantId: item.variantId,
+              optionValue: item.optionValue,
+              title: item.name,
+              unitPrice: item.unitPrice,
+              quantity: item.quantity,
             ),
-          );
-
-      for (final item in cartItems) {
-        try {
-          await db.decrementStock(
-            item.productId,
-            item.quantity,
-            variantId: item.variantId,
-          );
-        } catch (_) {
-          // Stock decrement is best-effort if item was added outside catalog
-        }
-      }
+        ],
+      );
 
       notifier.clearCart();
 
