@@ -9,7 +9,8 @@ class TeamMember {
   final String id;
   final String name;
   final String email;
-  final String role; // 'Manager', 'Warehouse Worker', 'Driver'
+  final String role; // 'Manager', 'Warehouse Worker', 'worker', 'driver'
+  final String storeId;
   final TeamMemberStatus status;
   final DateTime createdAt;
 
@@ -18,6 +19,7 @@ class TeamMember {
     required this.name,
     required this.email,
     required this.role,
+    this.storeId = 'store_default',
     this.status = TeamMemberStatus.active,
     required this.createdAt,
   });
@@ -27,6 +29,7 @@ class TeamMember {
     String? name,
     String? email,
     String? role,
+    String? storeId,
     TeamMemberStatus? status,
     DateTime? createdAt,
   }) {
@@ -35,6 +38,7 @@ class TeamMember {
       name: name ?? this.name,
       email: email ?? this.email,
       role: role ?? this.role,
+      storeId: storeId ?? this.storeId,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
     );
@@ -50,6 +54,7 @@ class TeamInvitationService {
     required String name,
     required String email,
     required String role,
+    String storeId = 'store_default',
   }) async {
     // Determine the corresponding Cognito User Group
     final cognitoGroup = switch (role.toLowerCase()) {
@@ -61,7 +66,7 @@ class TeamInvitationService {
 
     debugPrint(
       'Dispatching AdminCreateUser to AWS Cognito: '
-      'email=$email, name=$name, group=$cognitoGroup, with temporary password dispatch.',
+      'email=$email, name=$name, group=$cognitoGroup, storeId=$storeId, with temporary password dispatch.',
     );
 
     // Simulate backend network dispatch latency
@@ -75,6 +80,7 @@ class TeamInvitationService {
       name: name,
       email: email,
       role: role,
+      storeId: storeId,
       status: TeamMemberStatus.pendingInvite,
       createdAt: DateTime.now(),
     );
@@ -129,12 +135,14 @@ class TeamMembersNotifier extends Notifier<List<TeamMember>> {
     required String name,
     required String email,
     required String role,
+    String storeId = 'store_default',
   }) async {
     final service = ref.read(teamInvitationServiceProvider);
     final member = await service.inviteStaffMember(
       name: name,
       email: email,
       role: role,
+      storeId: storeId,
     );
     // Prepend the new member in Pending Invite status
     state = [member, ...state];

@@ -841,6 +841,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   void _showInviteTeamModal(BuildContext context, AppStrings s) {
     final nameCtrl = TextEditingController();
     final emailCtrl = TextEditingController();
+    final storeIdCtrl = TextEditingController(text: 'store_default');
     String selectedRole = 'Manager';
 
     showDialog(
@@ -878,6 +879,17 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         labelText: s.tr(
                           es: 'Correo de Trabajo',
                           en: 'Work Email',
+                        ),
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: storeIdCtrl,
+                      decoration: InputDecoration(
+                        labelText: s.tr(
+                          es: 'ID de Tienda (storeId)',
+                          en: 'Store ID',
                         ),
                         border: const OutlineInputBorder(),
                       ),
@@ -969,6 +981,9 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   onPressed: () async {
                     final name = nameCtrl.text.trim();
                     final email = emailCtrl.text.trim();
+                    final storeId = storeIdCtrl.text.trim().isEmpty
+                        ? 'store_default'
+                        : storeIdCtrl.text.trim();
                     if (name.isEmpty || email.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
@@ -987,6 +1002,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                           name: name,
                           email: email,
                           role: selectedRole,
+                          storeId: storeId,
                         );
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
