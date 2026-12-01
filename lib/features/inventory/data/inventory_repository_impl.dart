@@ -11,8 +11,15 @@ class InventoryRepositoryImpl implements InventoryRepository {
   InventoryRepositoryImpl(this._db);
 
   @override
-  Stream<List<ProductsTableData>> watchProducts() {
-    return _db.watchAllProducts();
+  Stream<List<ProductsTableData>> watchProducts({String? storeId}) {
+    return _db.watchAllProducts(storeId: storeId);
+  }
+
+  @override
+  Stream<List<ProductWithVariants>> watchProductsWithVariants({
+    String? storeId,
+  }) {
+    return _db.watchProductsWithVariants(storeId: storeId);
   }
 
   @override
@@ -33,8 +40,11 @@ class InventoryRepositoryImpl implements InventoryRepository {
           listProducts {
             items {
               id
+              storeId
               title
+              category
               description
+              variantLabel
               price
               stockCount
             }
@@ -53,8 +63,11 @@ class InventoryRepositoryImpl implements InventoryRepository {
           for (final item in items) {
             final product = ProductsTableCompanion(
               id: Value(item['id'] as String),
+              storeId: Value((item['storeId'] as String?) ?? 'store_default'),
               title: Value(item['title'] as String),
+              category: Value((item['category'] as String?) ?? 'General'),
               description: Value(item['description'] as String?),
+              variantLabel: Value(item['variantLabel'] as String?),
               price: Value((item['price'] as num).toDouble()),
               stockCount: Value(item['stockCount'] as int),
               isSynced: const Value(true),
@@ -86,7 +99,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
   @override
   Future<String> addProductVariant({
     required String productId,
-    required String size,
+    required String optionValue,
     required int stockCount,
     required String sku,
     int minThreshold = 5,
@@ -97,7 +110,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
       ProductVariantsCompanion.insert(
         id: variantId,
         productId: productId,
-        size: size,
+        optionValue: optionValue,
         stockCount: stockCount,
         minThreshold: Value(minThreshold),
         sku: sku,

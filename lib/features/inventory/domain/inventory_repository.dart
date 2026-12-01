@@ -1,7 +1,8 @@
 import 'package:quickstock/core/database/app_database.dart';
 
 abstract class InventoryRepository {
-  Stream<List<ProductsTableData>> watchProducts();
+  Stream<List<ProductsTableData>> watchProducts({String? storeId});
+  Stream<List<ProductWithVariants>> watchProductsWithVariants({String? storeId});
   Stream<List<ProductVariant>> watchProductVariants();
   Stream<List<ProductVariant>> watchVariantsForProduct(String productId);
   Future<void> syncProductsFromCloud();
@@ -11,7 +12,7 @@ abstract class InventoryRepository {
   Future<void> deleteProduct(String productId);
   Future<String> addProductVariant({
     required String productId,
-    required String size,
+    required String optionValue,
     required int stockCount,
     required String sku,
     int minThreshold = 5,

@@ -7,6 +7,22 @@ import 'package:quickstock/features/inventory/domain/inventory_repository.dart';
 
 part 'inventory_notifier.g.dart';
 
+class ProductVariantInput {
+  const ProductVariantInput({
+    this.id,
+    required this.optionValue,
+    required this.stockCount,
+    required this.sku,
+    this.minThreshold = 5,
+  });
+
+  final String? id;
+  final String optionValue;
+  final int stockCount;
+  final String sku;
+  final int minThreshold;
+}
+
 @riverpod
 InventoryRepository inventoryRepository(InventoryRepositoryRef ref) {
   final db = ref.watch(appDatabaseProvider);
@@ -49,17 +65,19 @@ class InventoryNotifier extends _$InventoryNotifier {
 
   Future<String> addProductVariant({
     required String productId,
-    required String size,
+    String? optionValue,
+    String? size,
     required int stockCount,
     String? sku,
     int minThreshold = 5,
   }) async {
+    final resolvedOption = (optionValue ?? size ?? 'Standard').trim();
     final repository = ref.read(inventoryRepositoryProvider);
-    final resolvedSku =
-        sku ?? '${productId.toUpperCase()}-${size.toUpperCase()}';
+    final resolvedSku = sku ??
+        '${productId.toUpperCase()}-${resolvedOption.toUpperCase()}-${++_idSequence}';
     return repository.addProductVariant(
       productId: productId,
-      size: size,
+      optionValue: resolvedOption,
       stockCount: stockCount,
       sku: resolvedSku,
       minThreshold: minThreshold,
@@ -72,36 +90,64 @@ class InventoryNotifier extends _$InventoryNotifier {
   }
 
   Future<void> addNewProduct({
+    String storeId = 'store_default',
     required String title,
+    String category = 'General',
     required double price,
     required int stockCount,
     String? sku,
     String? description,
+    String? variantLabel,
+    bool isSingleItem = true,
     String? mediaUrl,
     String mediaType = 'image',
     Map<String, int>? sizeVariants,
+    List<ProductVariantInput>? variants,
   }) async {
     final db = ref.read(appDatabaseProvider);
-    try {
-      await db.customStatement(
-        'CREATE TABLE IF NOT EXISTS product_variants ('
-        'id TEXT NOT NULL PRIMARY KEY, '
-        'product_id TEXT NOT NULL REFERENCES products_table (id) ON DELETE CASCADE, '
-        'size TEXT NOT NULL, '
-        'stock_count INTEGER NOT NULL, '
-        'min_threshold INTEGER NOT NULL DEFAULT 5, '
-        'sku TEXT NOT NULL'
-        ')',
-      );
-    } catch (_) {}
-
     final trimmedSku = sku?.trim() ?? '';
     final uniqueId = trimmedSku.isNotEmpty
-        ? '${trimmedSku.toLowerCase()}_${++_idSequence}'
+        ? '${trimmedSku.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_-]'), '_')}_${++_idSequence}'
         : 'prod_${DateTime.now().microsecondsSinceEpoch}_${++_idSequence}';
-    final initialTotalStock = sizeVariants != null && sizeVariants.isNotEmpty
-        ? sizeVariants.values.fold<int>(0, (sum, count) => sum + count)
+
+    final List<ProductVariantInput> resolvedVariants = [];
+    if (variants != null && variants.isNotEmpty) {
+      resolvedVariants.addAll(variants);
+    } else if (sizeVariants != null && sizeVariants.isNotEmpty) {
+      final baseSku =
+          trimmedSku.isNotEmpty ? trimmedSku.toUpperCase() : uniqueId.toUpperCase();
+      for (final entry in sizeVariants.entries) {
+        resolvedVariants.add(
+          ProductVariantInput(
+            optionValue: entry.key,
+            stockCount: entry.value,
+            sku: '$baseSku-${entry.key.toUpperCase()}-${++_idSequence}',
+          ),
+        );
+      }
+    } else if (isSingleItem) {
+      final baseSku =
+          trimmedSku.isNotEmpty ? trimmedSku.toUpperCase() : uniqueId.toUpperCase();
+      resolvedVariants.add(
+        ProductVariantInput(
+          optionValue: 'Standard',
+          stockCount: stockCount,
+          sku: '$baseSku-STD-${++_idSequence}',
+        ),
+      );
+    }
+
+    final initialTotalStock = resolvedVariants.isNotEmpty
+        ? resolvedVariants.fold<int>(0, (sum, v) => sum + v.stockCount)
         : stockCount;
+
+    final resolvedVariantLabel =
+        (isSingleItem && (variants == null || variants.isEmpty) &&
+                (sizeVariants == null || sizeVariants.isEmpty))
+            ? null
+            : (variantLabel?.trim().isNotEmpty == true
+                ? variantLabel!.trim()
+                : 'Size');
 
     if (mediaUrl != null && mediaUrl.trim().isNotEmpty) {
       await db.upsertProductMedia(
@@ -114,32 +160,127 @@ class InventoryNotifier extends _$InventoryNotifier {
     await db.into(db.productsTable).insertOnConflictUpdate(
           ProductsTableCompanion.insert(
             id: uniqueId,
+            storeId: Value(storeId),
             title: title,
-            price: price,
-            stockCount: initialTotalStock,
+            category: Value(category.trim().isEmpty ? 'General' : category.trim()),
             description:
                 description != null ? Value(description) : const Value.absent(),
+            variantLabel: resolvedVariantLabel != null
+                ? Value(resolvedVariantLabel)
+                : const Value.absent(),
+            price: price,
+            stockCount: initialTotalStock,
           ),
         );
 
-    if (sizeVariants != null && sizeVariants.isNotEmpty) {
-      final baseSku =
-          trimmedSku.isNotEmpty ? trimmedSku.toUpperCase() : uniqueId.toUpperCase();
-      for (final entry in sizeVariants.entries) {
-        final variantId =
-            'var_${uniqueId}_${entry.key.toLowerCase()}_${++_idSequence}';
-        await db.upsertProductVariant(
-          ProductVariantsCompanion.insert(
-            id: variantId,
-            productId: uniqueId,
-            size: entry.key,
-            stockCount: entry.value,
-            minThreshold: const Value(5),
-            sku: '$baseSku-${entry.key.toUpperCase()}',
-          ),
-        );
-      }
+    for (final variant in resolvedVariants) {
+      final variantId = variant.id ??
+          'var_${uniqueId}_${variant.optionValue.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}_${++_idSequence}';
+      await db.upsertProductVariant(
+        ProductVariantsCompanion.insert(
+          id: variantId,
+          productId: uniqueId,
+          optionValue: variant.optionValue,
+          stockCount: variant.stockCount,
+          minThreshold: Value(variant.minThreshold),
+          sku: _resolveVariantSku(uniqueId, variant.optionValue, variant.sku),
+        ),
+      );
     }
+  }
+
+  String _resolveVariantSku(
+    String productId,
+    String optionValue,
+    String rawSku,
+  ) {
+    final trimmed = rawSku.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+    final sanitizedOpt =
+        optionValue.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    final optPart = sanitizedOpt.isEmpty ? 'VAR' : sanitizedOpt;
+    return '${productId.toUpperCase()}-$optPart-${++_idSequence}';
+  }
+
+  Future<void> updateProductWithVariants({
+    required String productId,
+    String storeId = 'store_default',
+    required String title,
+    String category = 'General',
+    required double price,
+    int? stockCount,
+    String? description,
+    String? variantLabel,
+    bool isSingleItem = true,
+    String? mediaUrl,
+    String mediaType = 'image',
+    List<ProductVariantInput>? variants,
+  }) async {
+    final db = ref.read(appDatabaseProvider);
+    final List<ProductVariantInput> resolvedVariants = [];
+    if (variants != null && variants.isNotEmpty) {
+      resolvedVariants.addAll(variants);
+    } else if (isSingleItem) {
+      resolvedVariants.add(
+        ProductVariantInput(
+          optionValue: 'Standard',
+          stockCount: stockCount ?? 1,
+          sku: '${productId.toUpperCase()}-STD-${++_idSequence}',
+        ),
+      );
+    }
+
+    final totalStock = resolvedVariants.isNotEmpty
+        ? resolvedVariants.fold<int>(0, (sum, v) => sum + v.stockCount)
+        : (stockCount ?? 0);
+
+    final resolvedVariantLabel =
+        (isSingleItem && (variants == null || variants.isEmpty))
+            ? null
+            : (variantLabel?.trim().isNotEmpty == true
+                ? variantLabel!.trim()
+                : 'Size');
+
+    if (mediaUrl != null && mediaUrl.trim().isNotEmpty) {
+      await db.upsertProductMedia(
+        productId: productId,
+        mediaUrl: mediaUrl.trim(),
+        mediaType: mediaType,
+      );
+    }
+
+    await db.upsertProduct(
+      ProductsTableCompanion(
+        id: Value(productId),
+        storeId: Value(storeId),
+        title: Value(title),
+        category: Value(category.trim().isEmpty ? 'General' : category.trim()),
+        description:
+            description != null ? Value(description) : const Value.absent(),
+        variantLabel: Value(resolvedVariantLabel),
+        price: Value(price),
+        stockCount: Value(totalStock),
+        isSynced: const Value(false),
+      ),
+    );
+
+    final companions = [
+      for (final v in resolvedVariants)
+        ProductVariantsCompanion.insert(
+          id: v.id ??
+              'var_${productId}_${v.optionValue.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}_${++_idSequence}',
+          productId: productId,
+          optionValue: v.optionValue,
+          stockCount: v.stockCount,
+          minThreshold: Value(v.minThreshold),
+          sku: _resolveVariantSku(productId, v.optionValue, v.sku),
+        ),
+    ];
+
+    await db.replaceProductVariants(
+      productId: productId,
+      variants: companions,
+    );
   }
 }
 
@@ -155,7 +296,13 @@ List<ProductsTableData> filteredProducts(FilteredProductsRef ref) {
   final query = ref.watch(productSearchQueryProvider).toLowerCase().trim();
   final inventory = ref.watch(inventoryNotifierProvider).valueOrNull ?? [];
   if (query.isEmpty) return inventory;
-  return inventory.where((p) => p.title.toLowerCase().contains(query)).toList();
+  return inventory
+      .where(
+        (p) =>
+            p.title.toLowerCase().contains(query) ||
+            p.category.toLowerCase().contains(query),
+      )
+      .toList();
 }
 
 @riverpod
@@ -164,13 +311,40 @@ List<ProductsTableData> lowStockProducts(LowStockProductsRef ref) {
   return inventory.where((p) => p.stockCount < 5).toList();
 }
 
-/// Streams all clothing size variants across the catalog.
+/// Streams all [ProductWithVariants] across the catalog.
+final productsWithVariantsProvider =
+    StreamProvider<List<ProductWithVariants>>((ref) {
+  final repository = ref.watch(inventoryRepositoryProvider);
+  return repository.watchProductsWithVariants();
+});
+
+/// Filtered [ProductWithVariants] matching the active search query.
+final filteredProductsWithVariantsProvider =
+    Provider<List<ProductWithVariants>>((ref) {
+  final query = ref.watch(productSearchQueryProvider).toLowerCase().trim();
+  final items = ref.watch(productsWithVariantsProvider).valueOrNull ?? const [];
+  if (query.isEmpty) return items;
+  return items
+      .where(
+        (item) =>
+            item.product.title.toLowerCase().contains(query) ||
+            item.product.category.toLowerCase().contains(query) ||
+            item.variants.any(
+              (v) =>
+                  v.optionValue.toLowerCase().contains(query) ||
+                  v.sku.toLowerCase().contains(query),
+            ),
+      )
+      .toList();
+});
+
+/// Streams all product variants across the catalog.
 final productVariantsProvider = StreamProvider<List<ProductVariant>>((ref) {
   final repository = ref.watch(inventoryRepositoryProvider);
   return repository.watchProductVariants();
 });
 
-/// Streams clothing size variants for a specific [productId].
+/// Streams product variants for a specific [productId].
 final productVariantsByProductProvider =
     StreamProvider.family<List<ProductVariant>, String>((ref, productId) {
   final repository = ref.watch(inventoryRepositoryProvider);
@@ -192,4 +366,3 @@ final productMediaMapProvider =
         return db.getAllProductMedia();
       },
     );
-

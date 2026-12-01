@@ -116,6 +116,114 @@ void main() {
     );
 
     testWidgets(
+      'AdminDashboardScreen: Single Item creates Standard variant and Multi-Variant mode saves Clothing sizes',
+      (tester) async {
+        final container = ProviderContainer(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(testDb),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(
+              home: AdminDashboardScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // 1. Single Item (default) creates one 'Standard' variant
+        final addBtn = find.text('Add Product');
+        await tester.ensureVisible(addBtn);
+        await tester.tap(addBtn);
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Product Title'),
+          'USB-C Hub',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Price'),
+          '29.99',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Initial Stock'),
+          '7',
+        );
+        final saveBtn1 = find.text('Save Product');
+        await tester.ensureVisible(saveBtn1);
+        await tester.tap(saveBtn1);
+        await tester.pumpAndSettle();
+
+        final productsAfterSingle =
+            await testDb.select(testDb.productsTable).get();
+        final hub = productsAfterSingle.firstWhere(
+          (p) => p.title == 'USB-C Hub',
+        );
+        expect(hub.storeId, 'store_default');
+        expect(hub.category, 'General');
+        expect(hub.variantLabel, isNull);
+
+        final hubVariants = await (testDb.select(testDb.productVariants)
+              ..where((v) => v.productId.equals(hub.id)))
+            .get();
+        expect(hubVariants.length, 1);
+        expect(hubVariants.first.optionValue, 'Standard');
+        expect(hubVariants.first.stockCount, 7);
+
+        // 2. Multi-variant mode via S, M, L, XL preset
+        await tester.ensureVisible(addBtn);
+        await tester.tap(addBtn);
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Product Title'),
+          'Linen Shirt',
+        );
+        final switchFinder = find.byType(SwitchListTile);
+        await tester.ensureVisible(switchFinder);
+        await tester.tap(switchFinder);
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Price'),
+          '45.00',
+        );
+        final presetChip = find.text('S, M, L, XL');
+        await tester.ensureVisible(presetChip);
+        await tester.tap(presetChip);
+        await tester.pumpAndSettle();
+
+        final saveBtn2 = find.text('Save Product');
+        await tester.ensureVisible(saveBtn2);
+        await tester.tap(saveBtn2);
+        await tester.pumpAndSettle();
+
+        final productsAfterMulti =
+            await testDb.select(testDb.productsTable).get();
+        final shirt = productsAfterMulti.firstWhere(
+          (p) => p.title == 'Linen Shirt',
+        );
+        expect(shirt.variantLabel, 'Size');
+
+        final shirtVariants = await (testDb.select(testDb.productVariants)
+              ..where((v) => v.productId.equals(shirt.id)))
+            .get();
+        expect(shirtVariants.map((v) => v.optionValue).toSet(), {
+          'S',
+          'M',
+          'L',
+          'XL',
+        });
+
+        await unmountTree(tester);
+      },
+    );
+
+    testWidgets(
       'WarehouseFloorScreen: Manual Stock Override modal and Restock Approvals "+50" update inventory',
       (tester) async {
         final container = ProviderContainer(

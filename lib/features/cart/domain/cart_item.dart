@@ -34,8 +34,11 @@ class CartItem {
       _productData ??
       ProductsTableData(
         id: productId,
+        storeId: storeId,
         title: name,
+        category: 'General',
         description: null,
+        variantLabel: size != null ? 'Option' : null,
         price: unitPrice,
         stockCount: quantity,
         isSynced: true,

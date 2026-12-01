@@ -25,7 +25,7 @@ final inventoryRepositoryProvider =
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef InventoryRepositoryRef = AutoDisposeProviderRef<InventoryRepository>;
-String _$filteredProductsHash() => r'418b2ffbd9732d914cd144079f96fbe6bd826061';
+String _$filteredProductsHash() => r'29e71d86cfa5a492cecf2f9a96aad3d9230b8088';
 
 /// See also [filteredProducts].
 @ProviderFor(filteredProducts)
@@ -61,7 +61,7 @@ final lowStockProductsProvider =
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef LowStockProductsRef = AutoDisposeProviderRef<List<ProductsTableData>>;
-String _$inventoryNotifierHash() => r'9ea9cb87f465c72fc1241a220cee25df4f5b459d';
+String _$inventoryNotifierHash() => r'96ea44724609ec88df22c8453b39725543959683';
 
 /// See also [InventoryNotifier].
 @ProviderFor(InventoryNotifier)

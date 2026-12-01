@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:quickstock/core/auth/domain/user_role.dart';
+import 'package:quickstock/core/database/app_database.dart';
 import 'package:quickstock/core/l10n/app_localizations.dart';
 import 'package:quickstock/core/l10n/language_toggle_button.dart';
 import 'package:quickstock/features/admin/data/team_invitation_service.dart';
@@ -18,6 +19,28 @@ import 'package:quickstock/features/orders/presentation/providers/order_notifier
 import 'package:quickstock/features/settings/presentation/providers/store_profile_provider.dart';
 import 'package:quickstock/features/settings/presentation/screens/settings_screen.dart';
 import 'package:quickstock/features/warehouse/presentation/screens/worker_floor_screen.dart';
+
+class _VariantRowControllers {
+  final String? id;
+  final TextEditingController optionCtrl;
+  final TextEditingController stockCtrl;
+  final TextEditingController skuCtrl;
+
+  _VariantRowControllers({
+    this.id,
+    String optionValue = '',
+    String stock = '',
+    String sku = '',
+  })  : optionCtrl = TextEditingController(text: optionValue),
+        stockCtrl = TextEditingController(text: stock),
+        skuCtrl = TextEditingController(text: sku);
+
+  void dispose() {
+    optionCtrl.dispose();
+    stockCtrl.dispose();
+    skuCtrl.dispose();
+  }
+}
 
 class AdminDashboardScreen extends ConsumerStatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -37,19 +60,83 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     });
   }
 
-  void _showAddProductModal(BuildContext context, AppStrings s) {
-    final titleCtrl = TextEditingController();
-    final skuCtrl = TextEditingController();
-    final priceCtrl = TextEditingController();
-    final stockCtrl = TextEditingController();
-    final descCtrl = TextEditingController();
-    final sizeSCtrl = TextEditingController();
-    final sizeMCtrl = TextEditingController();
-    final sizeLCtrl = TextEditingController();
-    final sizeXLCtrl = TextEditingController();
-    final mediaUrlCtrl = TextEditingController();
-    String? pickedMediaDataUri;
-    String selectedMediaType = 'image';
+  void _showAddProductModal(
+    BuildContext context,
+    AppStrings s, {
+    ProductWithVariants? existing,
+  }) {
+    final existingProduct = existing?.product;
+    final mediaMap =
+        ref.read(productMediaMapProvider).valueOrNull ?? const {};
+    final existingMedia =
+        existingProduct != null ? mediaMap[existingProduct.id] : null;
+
+    final titleCtrl = TextEditingController(
+      text: existingProduct?.title ?? '',
+    );
+    final skuCtrl = TextEditingController(
+      text: (existing != null &&
+              existing.isSingleItem &&
+              existing.variants.isNotEmpty)
+          ? existing.variants.first.sku
+          : '',
+    );
+    final priceCtrl = TextEditingController(
+      text: existingProduct != null
+          ? existingProduct.price.toStringAsFixed(2)
+          : '',
+    );
+    final stockCtrl = TextEditingController(
+      text: existing != null && existing.isSingleItem
+          ? existing.totalStock.toString()
+          : '',
+    );
+    final descCtrl = TextEditingController(
+      text: existingProduct?.description ?? '',
+    );
+    final variantLabelCtrl = TextEditingController(
+      text: existingProduct?.variantLabel ?? 'Size',
+    );
+    final mediaUrlCtrl = TextEditingController(
+      text: (existingMedia != null &&
+              !existingMedia.mediaUrl.startsWith('data:'))
+          ? existingMedia.mediaUrl
+          : '',
+    );
+
+    const baseCategories = <String>[
+      'General',
+      'Clothing',
+      'Footwear',
+      'Electronics',
+      'Accessories',
+    ];
+    final initialCategory = existingProduct?.category ?? 'General';
+    final categories = baseCategories.contains(initialCategory)
+        ? baseCategories
+        : [initialCategory, ...baseCategories];
+    String selectedCategory = initialCategory;
+    bool isSingleItem = existing?.isSingleItem ?? true;
+
+    final List<_VariantRowControllers> variantRows =
+        (existing != null && !existing.isSingleItem)
+            ? existing.variants
+                .map(
+                  (v) => _VariantRowControllers(
+                    id: v.id,
+                    optionValue: v.optionValue,
+                    stock: v.stockCount.toString(),
+                    sku: v.sku,
+                  ),
+                )
+                .toList()
+            : [];
+
+    String? pickedMediaDataUri = (existingMedia != null &&
+            existingMedia.mediaUrl.startsWith('data:'))
+        ? existingMedia.mediaUrl
+        : null;
+    String selectedMediaType = existingMedia?.mediaType ?? 'image';
     String? pickedFileName;
     final picker = ImagePicker();
 
@@ -140,7 +227,15 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    s.tr(es: 'Agregar Nuevo Producto', en: 'Add New Product'),
+                    existing == null
+                        ? s.tr(
+                            es: 'Agregar Nuevo Producto',
+                            en: 'Add New Product',
+                          )
+                        : s.tr(
+                            es: 'Editar Producto',
+                            en: 'Edit Product',
+                          ),
                     style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
@@ -294,183 +389,445 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   const SizedBox(height: 14),
                   TextField(
                     controller: titleCtrl,
-                decoration: InputDecoration(
-                  labelText: s.tr(
-                    es: 'Nombre del Producto',
-                    en: 'Product Title',
+                    decoration: InputDecoration(
+                      labelText: s.tr(
+                        es: 'Nombre del Producto',
+                        en: 'Product Title',
+                      ),
+                      border: const OutlineInputBorder(),
+                    ),
+                    textCapitalization: TextCapitalization.words,
                   ),
-                  border: const OutlineInputBorder(),
-                ),
-                textCapitalization: TextCapitalization.words,
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: skuCtrl,
-                decoration: InputDecoration(
-                  labelText: s.tr(es: 'SKU (Opcional)', en: 'SKU (Optional)'),
-                  border: const OutlineInputBorder(),
-                ),
-                textCapitalization: TextCapitalization.characters,
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: priceCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      decoration: InputDecoration(
-                        labelText: s.tr(es: 'Precio', en: 'Price'),
-                        prefixText: '\$',
-                        border: const OutlineInputBorder(),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedCategory,
+                    decoration: InputDecoration(
+                      labelText: s.tr(es: 'Categoría', en: 'Category'),
+                      border: const OutlineInputBorder(),
+                    ),
+                    items: categories
+                        .map(
+                          (cat) => DropdownMenuItem(
+                            value: cat,
+                            child: Text(cat),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setModalState(() {
+                        selectedCategory = value;
+                        if (variantLabelCtrl.text.trim().isEmpty ||
+                            const ['Size', 'Storage', 'Model', 'Variant']
+                                .contains(variantLabelCtrl.text.trim())) {
+                          variantLabelCtrl.text = switch (value) {
+                            'Electronics' => 'Storage',
+                            'Accessories' => 'Model',
+                            _ => 'Size',
+                          };
+                        }
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      s.tr(
+                        es: 'Artículo Único (Sin Variantes)',
+                        en: 'Single Item (No Variants)',
+                      ),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
                       ),
                     ),
+                    subtitle: Text(
+                      isSingleItem
+                          ? s.tr(
+                              es: 'Crea automáticamente una variante estándar.',
+                              en: 'Auto-creates one Standard variant.',
+                            )
+                          : s.tr(
+                              es: 'Agrega opciones como S, M, L, XL o 128GB, 256GB.',
+                              en: 'Add multiple options like S, M, L, XL or 128GB, 256GB.',
+                            ),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    value: isSingleItem,
+                    onChanged: (val) {
+                      setModalState(() {
+                        isSingleItem = val;
+                        if (!val && variantRows.isEmpty) {
+                          variantRows.add(_VariantRowControllers());
+                        }
+                      });
+                    },
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: stockCtrl,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  const SizedBox(height: 8),
+                  if (isSingleItem) ...[
+                    TextField(
+                      controller: skuCtrl,
                       decoration: InputDecoration(
                         labelText: s.tr(
-                          es: 'Inventario Inicial',
-                          en: 'Initial Stock',
+                          es: 'SKU (Opcional)',
+                          en: 'SKU (Optional)',
                         ),
                         border: const OutlineInputBorder(),
                       ),
+                      textCapitalization: TextCapitalization.characters,
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: priceCtrl,
+                            keyboardType:
+                                const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: s.tr(es: 'Precio', en: 'Price'),
+                              prefixText: '\$',
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            controller: stockCtrl,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            decoration: InputDecoration(
+                              labelText: s.tr(
+                                es: 'Inventario Inicial',
+                                en: 'Initial Stock',
+                              ),
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ] else ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: priceCtrl,
+                            keyboardType:
+                                const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: s.tr(es: 'Precio', en: 'Price'),
+                              prefixText: '\$',
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            controller: variantLabelCtrl,
+                            decoration: InputDecoration(
+                              labelText: s.tr(
+                                es: 'Etiqueta (ej. Talla)',
+                                en: 'Variant Label',
+                              ),
+                              hintText: 'Size / Storage',
+                              border: const OutlineInputBorder(),
+                            ),
+                            textCapitalization: TextCapitalization.words,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          s.tr(
+                            es: 'Variantes y Stock',
+                            en: 'Variants & Stock',
+                          ),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Wrap(
+                          spacing: 6,
+                          children: [
+                            ActionChip(
+                              label: const Text('S, M, L, XL'),
+                              onPressed: () {
+                                setModalState(() {
+                                  variantRows.clear();
+                                  for (final opt in ['S', 'M', 'L', 'XL']) {
+                                    variantRows.add(
+                                      _VariantRowControllers(
+                                        optionValue: opt,
+                                        stock: '0',
+                                      ),
+                                    );
+                                  }
+                                });
+                              },
+                            ),
+                            TextButton.icon(
+                              onPressed: () {
+                                setModalState(() {
+                                  variantRows.add(_VariantRowControllers());
+                                });
+                              },
+                              icon: const Icon(Icons.add, size: 16),
+                              label: Text(
+                                s.tr(es: 'Agregar', en: 'Add Row'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    for (int i = 0; i < variantRows.length; i++) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: TextField(
+                                controller: variantRows[i].optionCtrl,
+                                decoration: InputDecoration(
+                                  labelText: s.tr(
+                                    es: 'Opción',
+                                    en: 'Option',
+                                  ),
+                                  hintText: 'M / 128GB',
+                                  isDense: true,
+                                  border: const OutlineInputBorder(),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              flex: 2,
+                              child: TextField(
+                                controller: variantRows[i].stockCtrl,
+                                keyboardType: TextInputType.number,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                ],
+                                decoration: InputDecoration(
+                                  labelText: s.tr(
+                                    es: 'Stock',
+                                    en: 'Stock',
+                                  ),
+                                  isDense: true,
+                                  border: const OutlineInputBorder(),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              flex: 3,
+                              child: TextField(
+                                controller: variantRows[i].skuCtrl,
+                                decoration: InputDecoration(
+                                  labelText: 'SKU',
+                                  isDense: true,
+                                  border: const OutlineInputBorder(),
+                                ),
+                                textCapitalization:
+                                    TextCapitalization.characters,
+                              ),
+                            ),
+                            if (variantRows.length > 1)
+                              IconButton(
+                                icon: Icon(
+                                  Icons.remove_circle_outline,
+                                  color: Theme.of(context).colorScheme.error,
+                                  size: 20,
+                                ),
+                                onPressed: () {
+                                  setModalState(() {
+                                    variantRows.removeAt(i).dispose();
+                                  });
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: descCtrl,
+                    maxLines: 2,
+                    decoration: InputDecoration(
+                      labelText: s.tr(es: 'Descripción', en: 'Description'),
+                      border: const OutlineInputBorder(),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                s.tr(
-                  es: 'Tallas de Ropa (Opcional - S, M, L, XL)',
-                  en: 'Clothing Size Stock (Optional - S, M, L, XL)',
-                ),
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  for (final (label, ctrl) in [
-                    ('S', sizeSCtrl),
-                    ('M', sizeMCtrl),
-                    ('L', sizeLCtrl),
-                    ('XL', sizeXLCtrl),
-                  ]) ...[
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: TextField(
-                          controller: ctrl,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          decoration: InputDecoration(
-                            labelText: label,
-                            isDense: true,
-                            border: const OutlineInputBorder(),
+                  const SizedBox(height: 24),
+                  FilledButton.icon(
+                    onPressed: () async {
+                      final title = titleCtrl.text.trim();
+                      final sku = skuCtrl.text.trim();
+                      final price =
+                          double.tryParse(priceCtrl.text.trim()) ?? 0.0;
+                      final stock = int.tryParse(stockCtrl.text.trim()) ?? 0;
+                      final desc = descCtrl.text.trim();
+
+                      if (title.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              s.tr(
+                                es: 'Por favor ingresa el nombre del producto o prenda.',
+                                en: 'Please enter the product or clothing title.',
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: descCtrl,
-                maxLines: 2,
-                decoration: InputDecoration(
-                  labelText: s.tr(es: 'Descripción', en: 'Description'),
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 24),
-              FilledButton.icon(
-                onPressed: () async {
-                  final title = titleCtrl.text.trim();
-                  final sku = skuCtrl.text.trim();
-                  final price = double.tryParse(priceCtrl.text.trim()) ?? 0.0;
-                  final stock = int.tryParse(stockCtrl.text.trim()) ?? 0;
-                  final desc = descCtrl.text.trim();
+                        );
+                        return;
+                      }
 
-                  if (title.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          s.tr(
-                            es: 'Por favor ingresa el nombre del producto o prenda.',
-                            en: 'Please enter the product or clothing title.',
+                      final List<ProductVariantInput> variantInputs = [];
+                      if (!isSingleItem) {
+                        for (final row in variantRows) {
+                          final opt = row.optionCtrl.text.trim();
+                          if (opt.isEmpty) continue;
+                          final rowStock =
+                              int.tryParse(row.stockCtrl.text.trim()) ?? 0;
+                          final rowSku = row.skuCtrl.text.trim();
+                          variantInputs.add(
+                            ProductVariantInput(
+                              id: row.id,
+                              optionValue: opt,
+                              stockCount: rowStock,
+                              sku: rowSku,
+                            ),
+                          );
+                        }
+                        if (variantInputs.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                s.tr(
+                                  es: 'Agrega al menos una variante con nombre.',
+                                  en: 'Add at least one variant with an option name.',
+                                ),
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+                      }
+
+                      final effectiveStock = isSingleItem
+                          ? (stock > 0 ? stock : 1)
+                          : variantInputs.fold<int>(
+                              0,
+                              (a, v) => a + v.stockCount,
+                            );
+                      final effectiveStoreId =
+                          existingProduct?.storeId ?? 'store_default';
+                      final effectiveVariantLabel = isSingleItem
+                          ? null
+                          : (variantLabelCtrl.text.trim().isEmpty
+                              ? 'Option'
+                              : variantLabelCtrl.text.trim());
+
+                      if (existingProduct == null) {
+                        await ref
+                            .read(inventoryNotifierProvider.notifier)
+                            .addNewProduct(
+                              storeId: effectiveStoreId,
+                              title: title,
+                              category: selectedCategory,
+                              sku: sku.isEmpty ? null : sku,
+                              price: price,
+                              stockCount: effectiveStock,
+                              description: desc.isEmpty ? null : desc,
+                              variantLabel: effectiveVariantLabel,
+                              isSingleItem: isSingleItem,
+                              mediaUrl: effectiveMediaUrl,
+                              mediaType: selectedMediaType,
+                              variants: isSingleItem ? null : variantInputs,
+                            );
+                      } else {
+                        await ref
+                            .read(inventoryNotifierProvider.notifier)
+                            .updateProductWithVariants(
+                              productId: existingProduct.id,
+                              storeId: effectiveStoreId,
+                              title: title,
+                              category: selectedCategory,
+                              price: price,
+                              stockCount: effectiveStock,
+                              description: desc.isEmpty ? null : desc,
+                              variantLabel: effectiveVariantLabel,
+                              isSingleItem: isSingleItem,
+                              mediaUrl: effectiveMediaUrl,
+                              mediaType: selectedMediaType,
+                              variants: isSingleItem
+                                  ? [
+                                      ProductVariantInput(
+                                        id: (existing!.isSingleItem &&
+                                                existing.variants.isNotEmpty)
+                                            ? existing.variants.first.id
+                                            : null,
+                                        optionValue: 'Standard',
+                                        stockCount: effectiveStock,
+                                        sku: sku,
+                                      ),
+                                    ]
+                                  : variantInputs,
+                            );
+                      }
+
+                      if (!context.mounted) return;
+                      Navigator.pop(context);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            existingProduct == null
+                                ? s.tr(
+                                    es: '¡$title agregado al catálogo de tu tienda!',
+                                    en: '$title added to your store catalog!',
+                                  )
+                                : s.tr(
+                                    es: '¡$title actualizado!',
+                                    en: '$title updated!',
+                                  ),
                           ),
+                          backgroundColor: Colors.green,
                         ),
-                      ),
-                    );
-                    return;
-                  }
-
-                  final Map<String, int> sizeVariants = {};
-                  for (final (label, ctrl) in [
-                    ('S', sizeSCtrl),
-                    ('M', sizeMCtrl),
-                    ('L', sizeLCtrl),
-                    ('XL', sizeXLCtrl),
-                  ]) {
-                    final raw = ctrl.text.trim();
-                    final count = int.tryParse(raw);
-                    if (count != null && count >= 0 && raw.isNotEmpty) {
-                      sizeVariants[label] = count;
-                    }
-                  }
-
-                  final effectiveStock =
-                      sizeVariants.isNotEmpty
-                          ? sizeVariants.values.fold<int>(0, (a, b) => a + b)
-                          : (stock > 0 ? stock : 1);
-
-                  await ref
-                      .read(inventoryNotifierProvider.notifier)
-                      .addNewProduct(
-                        title: title,
-                        sku: sku.isEmpty ? null : sku,
-                        price: price,
-                        stockCount: effectiveStock,
-                        description: desc.isEmpty ? null : desc,
-                        mediaUrl: effectiveMediaUrl,
-                        mediaType: selectedMediaType,
-                        sizeVariants:
-                            sizeVariants.isEmpty ? null : sizeVariants,
                       );
-
-                  if (!context.mounted) return;
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        s.tr(
-                          es: '¡$title agregado al catálogo de tu tienda!',
-                          en: '$title added to your store catalog!',
-                        ),
-                      ),
-                      backgroundColor: Colors.green,
+                    },
+                    icon: Icon(
+                      existingProduct == null ? Icons.add : Icons.save_outlined,
                     ),
-                  );
-                },
-                icon: const Icon(Icons.add),
-                label: Text(
-                  s.tr(es: 'Guardar Producto', en: 'Save Product'),
-                ),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                ),
-              ),
+                    label: Text(
+                      existingProduct == null
+                          ? s.tr(es: 'Guardar Producto', en: 'Save Product')
+                          : s.tr(
+                              es: 'Actualizar Producto',
+                              en: 'Update Product',
+                            ),
+                    ),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                    ),
+                  ),
               const SizedBox(height: 24),
             ],
           ),
@@ -660,6 +1017,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final productsAsync = ref.watch(inventoryNotifierProvider);
+    final productsWithVariants =
+        ref.watch(productsWithVariantsProvider).valueOrNull ?? const [];
     final mediaMap =
         ref.watch(productMediaMapProvider).valueOrNull ?? const {};
     final lowStock = ref.watch(lowStockProductsProvider);
@@ -1037,16 +1396,20 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => _showAddProductModal(context, s),
                   ),
-                  if ((productsAsync.valueOrNull ?? const []).isNotEmpty) ...[
+                  if (productsWithVariants.isNotEmpty) ...[
                     const Divider(height: 1),
                     ListView.separated(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
-                      itemCount: productsAsync.valueOrNull!.length,
+                      itemCount: productsWithVariants.length,
                       separatorBuilder: (_, _) => const Divider(height: 1),
                       itemBuilder: (context, idx) {
-                        final product = productsAsync.valueOrNull![idx];
+                        final item = productsWithVariants[idx];
+                        final product = item.product;
                         final media = mediaMap[product.id];
+                        final variantSummary = item.isSingleItem
+                            ? product.category
+                            : '${product.category} • ${item.variants.length} ${item.effectiveVariantLabel}';
                         return ListTile(
                           leading: ProductMediaThumbnail(
                             mediaUrl: media?.mediaUrl,
@@ -1061,23 +1424,44 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                           subtitle: Text(
-                            '\$${product.price.toStringAsFixed(2)} • ${product.stockCount} ${s.tr(es: "en stock", en: "in stock")}',
+                            '\$${product.price.toStringAsFixed(2)} • ${item.totalStock} ${s.tr(es: "en stock", en: "in stock")} • $variantSummary',
                           ),
-                          trailing: IconButton(
-                            icon: Icon(
-                              Icons.delete_outline,
-                              color: theme.colorScheme.error,
-                              size: 20,
-                            ),
-                            tooltip: s.tr(
-                              es: 'Eliminar producto',
-                              en: 'Delete product',
-                            ),
-                            onPressed: () {
-                              ref
-                                  .read(inventoryNotifierProvider.notifier)
-                                  .deleteProduct(product.id);
-                            },
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: Icon(
+                                  Icons.edit_outlined,
+                                  color: theme.colorScheme.primary,
+                                  size: 20,
+                                ),
+                                tooltip: s.tr(
+                                  es: 'Editar producto',
+                                  en: 'Edit product',
+                                ),
+                                onPressed: () => _showAddProductModal(
+                                  context,
+                                  s,
+                                  existing: item,
+                                ),
+                              ),
+                              IconButton(
+                                icon: Icon(
+                                  Icons.delete_outline,
+                                  color: theme.colorScheme.error,
+                                  size: 20,
+                                ),
+                                tooltip: s.tr(
+                                  es: 'Eliminar producto',
+                                  en: 'Delete product',
+                                ),
+                                onPressed: () {
+                                  ref
+                                      .read(inventoryNotifierProvider.notifier)
+                                      .deleteProduct(product.id);
+                                },
+                              ),
+                            ],
                           ),
                         );
                       },
