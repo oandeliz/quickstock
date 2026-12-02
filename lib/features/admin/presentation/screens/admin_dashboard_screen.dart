@@ -1410,7 +1410,18 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                       ),
                     ),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _showAddProductModal(context, s),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => _AdminFullCatalogScreen(
+                            onAddProduct: (ctx) =>
+                                _showAddProductModal(ctx, s),
+                            onEditProduct: (ctx, item) =>
+                                _showAddProductModal(ctx, s, existing: item),
+                          ),
+                        ),
+                      );
+                    },
                   ),
                   if (productsWithVariants.isNotEmpty) ...[
                     const Divider(height: 1),
@@ -1694,6 +1705,252 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         onPressed: () {
           ref.read(teamMembersProvider.notifier).removeMember(member.id);
         },
+      ),
+    );
+  }
+}
+
+class _AdminFullCatalogScreen extends ConsumerStatefulWidget {
+  const _AdminFullCatalogScreen({
+    required this.onAddProduct,
+    required this.onEditProduct,
+  });
+
+  final void Function(BuildContext context) onAddProduct;
+  final void Function(BuildContext context, ProductWithVariants item)
+      onEditProduct;
+
+  @override
+  ConsumerState<_AdminFullCatalogScreen> createState() =>
+      _AdminFullCatalogScreenState();
+}
+
+class _AdminFullCatalogScreenState
+    extends ConsumerState<_AdminFullCatalogScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _query = '';
+  String _selectedCategory = 'All';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(appStringsProvider);
+    final theme = Theme.of(context);
+    final items = ref.watch(productsWithVariantsProvider).valueOrNull ?? const [];
+    final mediaMap =
+        ref.watch(productMediaMapProvider).valueOrNull ?? const {};
+
+    final categories = <String>{
+      'All',
+      ...items.map((e) => e.product.category),
+    }.toList();
+
+    final filtered = items.where((item) {
+      if (_selectedCategory != 'All' &&
+          item.product.category != _selectedCategory) {
+        return false;
+      }
+      if (_query.isEmpty) return true;
+      final q = _query.toLowerCase();
+      return item.product.title.toLowerCase().contains(q) ||
+          item.product.category.toLowerCase().contains(q) ||
+          item.variants.any(
+            (v) =>
+                v.optionValue.toLowerCase().contains(q) ||
+                v.sku.toLowerCase().contains(q),
+          );
+    }).toList();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          s.tr(es: 'Catálogo Completo', en: 'Full Catalog'),
+        ),
+        backgroundColor: Colors.deepPurple.shade900,
+        foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add),
+            tooltip: s.tr(es: 'Agregar Producto', en: 'Add Product'),
+            onPressed: () => widget.onAddProduct(context),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: TextField(
+              controller: _searchCtrl,
+              onChanged: (val) => setState(() => _query = val.trim()),
+              decoration: InputDecoration(
+                hintText: s.tr(
+                  es: 'Buscar por nombre, categoría o SKU...',
+                  en: 'Search by title, category, or SKU...',
+                ),
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _query.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() => _query = '');
+                        },
+                      )
+                    : null,
+                isDense: true,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+          if (categories.length > 1)
+            SizedBox(
+              height: 44,
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                scrollDirection: Axis.horizontal,
+                itemCount: categories.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, idx) {
+                  final cat = categories[idx];
+                  final label =
+                      cat == 'All' ? s.tr(es: 'Todos', en: 'All') : cat;
+                  return ChoiceChip(
+                    label: Text(label),
+                    selected: _selectedCategory == cat,
+                    onSelected: (_) => setState(() => _selectedCategory = cat),
+                  );
+                },
+              ),
+            ),
+          Expanded(
+            child: filtered.isEmpty
+                ? Center(
+                    child: Text(
+                      s.tr(
+                        es: 'No hay productos en el catálogo.',
+                        en: 'No products found in catalog.',
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, idx) {
+                      final item = filtered[idx];
+                      final product = item.product;
+                      final media = mediaMap[product.id];
+                      return Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  ProductMediaThumbnail(
+                                    mediaUrl: media?.mediaUrl,
+                                    mediaType: media?.mediaType ?? 'image',
+                                    width: 52,
+                                    height: 52,
+                                    borderRadius: 8,
+                                    iconSize: 24,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          product.title,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 16,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${product.category} • \$${product.price.toStringAsFixed(2)} • ${item.totalStock} ${s.tr(es: "en stock", en: "in stock")}',
+                                          style: TextStyle(
+                                            color: theme
+                                                .colorScheme.onSurfaceVariant,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: Icon(
+                                      Icons.edit_outlined,
+                                      color: theme.colorScheme.primary,
+                                    ),
+                                    tooltip: s.tr(
+                                      es: 'Editar producto',
+                                      en: 'Edit product',
+                                    ),
+                                    onPressed: () =>
+                                        widget.onEditProduct(context, item),
+                                  ),
+                                  IconButton(
+                                    icon: Icon(
+                                      Icons.delete_outline,
+                                      color: theme.colorScheme.error,
+                                    ),
+                                    tooltip: s.tr(
+                                      es: 'Eliminar producto',
+                                      en: 'Delete product',
+                                    ),
+                                    onPressed: () {
+                                      ref
+                                          .read(
+                                            inventoryNotifierProvider.notifier,
+                                          )
+                                          .deleteProduct(product.id);
+                                    },
+                                  ),
+                                ],
+                              ),
+                              if (!item.isSingleItem &&
+                                  item.variants.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    for (final v in item.variants)
+                                      Chip(
+                                        visualDensity: VisualDensity.compact,
+                                        label: Text(
+                                          '${v.optionValue}: ${v.stockCount}',
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => widget.onAddProduct(context),
+        icon: const Icon(Icons.add),
+        label: Text(s.tr(es: 'Agregar Producto', en: 'Add Product')),
       ),
     );
   }
