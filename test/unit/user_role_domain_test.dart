@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:quickstock/core/auth/data/auth_repository.dart';
 import 'package:quickstock/core/auth/domain/user_role.dart';
 
 void main() {
@@ -48,6 +49,30 @@ void main() {
       expect(UserRole.guest.isStaff, isFalse);
       expect(UserRole.guest.canManageInventory, isFalse);
       expect(UserRole.guest.isDriver, isFalse);
+    });
+
+    test('AuthRepository remembers added roles across signOut and sign-in', () async {
+      const repo = AuthRepository();
+      await repo.signUp(
+        name: 'Oscar Owner',
+        email: 'oscar.roles@quickstock.test',
+        password: 'Password123!',
+      );
+      await repo.addRole(UserRole.admin);
+      expect(
+        repo.getAssignedRoles(UserRole.admin),
+        containsAll([UserRole.customer, UserRole.admin]),
+      );
+
+      await repo.signOut();
+      expect(await repo.getCurrentUserRole(), equals(UserRole.guest));
+
+      await repo.restoreRolesForTesting('oscar.roles@quickstock.test');
+      expect(
+        repo.getAssignedRoles(UserRole.customer),
+        containsAll([UserRole.customer, UserRole.admin]),
+      );
+      expect(await repo.getCurrentUserRole(), equals(UserRole.admin));
     });
   });
 }

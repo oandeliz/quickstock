@@ -1,14 +1,21 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:amplify_auth_cognito/amplify_auth_cognito.dart';
 import 'package:amplify_flutter/amplify_flutter.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/user_role.dart';
+import 'role_storage.dart';
 
 class AuthRepository {
   static UserRole? _localVerifiedRole;
+  static String? _activeUserKey;
+  static bool _hasLoadedStorage = false;
   static final Set<String> _storeOwnerEmails = <String>{};
   static final Set<UserRole> _assignedRoles = <UserRole>{UserRole.customer};
+  static final Map<String, ({Set<UserRole> roles, UserRole activeRole})>
+      _savedRolesByUser = {};
 
   const AuthRepository();
 
@@ -25,10 +32,106 @@ class AuthRepository {
     return Set.unmodifiable(roles);
   }
 
+  Future<void> _ensureLoadedFromStorage() async {
+    if (_hasLoadedStorage) return;
+    _hasLoadedStorage = true;
+    final raw = await readSavedRolesJson();
+    if (raw == null || raw.trim().isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      for (final entry in decoded.entries) {
+        final data = entry.value as Map<String, dynamic>;
+        final roleNames = (data['roles'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList();
+        final parsedRoles = <UserRole>{};
+        for (final name in roleNames) {
+          final match = UserRole.values.where((r) => r.name == name);
+          if (match.isNotEmpty) parsedRoles.add(match.first);
+        }
+        if (parsedRoles.isEmpty) parsedRoles.add(UserRole.customer);
+
+        final activeName = data['activeRole']?.toString();
+        final activeMatch = UserRole.values.where((r) => r.name == activeName);
+        final activeRole =
+            activeMatch.isNotEmpty ? activeMatch.first : parsedRoles.first;
+
+        _savedRolesByUser[entry.key] = (
+          roles: parsedRoles,
+          activeRole: activeRole,
+        );
+      }
+    } catch (_) {
+      // Ignore corrupted local role cache
+    }
+  }
+
+  Future<String> _resolveActiveUserKey() async {
+    if (_activeUserKey != null && _activeUserKey!.isNotEmpty) {
+      return _activeUserKey!;
+    }
+    try {
+      if (Amplify.isConfigured) {
+        try {
+          final attrs = await Amplify.Auth.fetchUserAttributes();
+          for (final attr in attrs) {
+            if (attr.userAttributeKey == AuthUserAttributeKey.email &&
+                attr.value.trim().isNotEmpty) {
+              _activeUserKey = attr.value.trim().toLowerCase();
+              return _activeUserKey!;
+            }
+          }
+        } catch (_) {}
+        final user = await Amplify.Auth.getCurrentUser();
+        if (user.username.trim().isNotEmpty) {
+          _activeUserKey = user.username.trim().toLowerCase();
+          return _activeUserKey!;
+        }
+      }
+    } catch (_) {}
+    return 'local_user';
+  }
+
+  Future<void> _persistCurrentUserRoles() async {
+    await _ensureLoadedFromStorage();
+    final key = await _resolveActiveUserKey();
+    final rolesCopy = Set<UserRole>.from(_assignedRoles);
+    final active = _localVerifiedRole ??
+        (rolesCopy.isNotEmpty ? rolesCopy.first : UserRole.customer);
+    _savedRolesByUser[key] = (roles: rolesCopy, activeRole: active);
+
+    final serialized = <String, dynamic>{
+      for (final entry in _savedRolesByUser.entries)
+        entry.key: {
+          'roles': entry.value.roles.map((r) => r.name).toList(),
+          'activeRole': entry.value.activeRole.name,
+        },
+    };
+    await writeSavedRolesJson(jsonEncode(serialized));
+  }
+
+  Future<void> _restoreRolesForUser(String userKey) async {
+    await _ensureLoadedFromStorage();
+    final saved = _savedRolesByUser[userKey];
+    if (saved == null) return;
+    _assignedRoles
+      ..clear()
+      ..addAll(saved.roles);
+    _localVerifiedRole = saved.activeRole;
+  }
+
+  @visibleForTesting
+  Future<void> restoreRolesForTesting(String email) async {
+    final normalized = email.trim().toLowerCase();
+    _activeUserKey = normalized;
+    await _restoreRolesForUser(normalized);
+  }
+
   Future<void> addRole(UserRole role) async {
     if (role == UserRole.guest) return;
     _assignedRoles.add(role);
     _localVerifiedRole = role;
+    await _persistCurrentUserRoles();
   }
 
   Future<void> removeRole(UserRole role) async {
@@ -37,6 +140,7 @@ class AuthRepository {
     if (_localVerifiedRole == role) {
       _localVerifiedRole = _assignedRoles.first;
     }
+    await _persistCurrentUserRoles();
   }
 
   Future<void> setActiveRoleOverride(UserRole role) async {
@@ -44,6 +148,7 @@ class AuthRepository {
       _assignedRoles.add(role);
     }
     _localVerifiedRole = role;
+    await _persistCurrentUserRoles();
   }
 
   Future<AuthUser?> getCurrentUser() async {
@@ -98,6 +203,11 @@ class AuthRepository {
       final session = await Amplify.Auth.fetchAuthSession();
       if (!session.isSignedIn) {
         return _localVerifiedRole ?? UserRole.guest;
+      }
+
+      if (_activeUserKey == null) {
+        final userKey = await _resolveActiveUserKey();
+        await _restoreRolesForUser(userKey);
       }
 
       if (_localVerifiedRole != null) {
@@ -156,7 +266,10 @@ class AuthRepository {
 
   Future<SignInResult> signIn(String email, String password) async {
     final normalizedEmail = email.trim().toLowerCase();
+    _activeUserKey = normalizedEmail;
+    await _restoreRolesForUser(normalizedEmail);
     if (_storeOwnerEmails.contains(normalizedEmail)) {
+      _assignedRoles.add(UserRole.admin);
       _localVerifiedRole = UserRole.admin;
     }
 
@@ -184,10 +297,13 @@ class AuthRepository {
     String? businessAddress,
   }) async {
     final normalizedEmail = email.trim().toLowerCase();
+    _activeUserKey = normalizedEmail;
     if (isStoreOwner) {
       _storeOwnerEmails.add(normalizedEmail);
+      _assignedRoles.add(UserRole.admin);
     }
     _localVerifiedRole = isStoreOwner ? UserRole.admin : UserRole.customer;
+    await _persistCurrentUserRoles();
 
     final Map<AuthUserAttributeKey, String> userAttributes = {
       AuthUserAttributeKey.email: email,
@@ -286,6 +402,7 @@ class AuthRepository {
 
   Future<void> signOut() async {
     _localVerifiedRole = null;
+    _activeUserKey = null;
     _assignedRoles
       ..clear()
       ..add(UserRole.customer);
