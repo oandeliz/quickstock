@@ -11,6 +11,7 @@ class OrderItems extends Table {
   TextColumn get productTitle => text()();
   RealColumn get unitPrice => real()();
   IntColumn get quantity => integer()();
+  TextColumn get customizationsJson => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

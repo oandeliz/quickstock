@@ -10,6 +10,8 @@ class ProductsTable extends Table {
   TextColumn get variantLabel => text().nullable()();
   RealColumn get price => real()();
   IntColumn get stockCount => integer()();
+  BoolColumn get isCustomizable =>
+      boolean().withDefault(const Constant(false))();
   BoolColumn get isSynced => boolean().withDefault(const Constant(false))();
   DateTimeColumn get lastUpdated => dateTime().withDefault(currentDateAndTime)();
 

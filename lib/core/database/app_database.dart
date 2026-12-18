@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import 'connection/connection.dart';
+import 'tables/customization_zones.dart';
 import 'tables/order_items_table.dart';
 import 'tables/orders_table.dart';
 import 'tables/product_variants.dart';
@@ -38,7 +39,15 @@ extension ProductVariantCompat on ProductVariant {
   String get size => optionValue;
 }
 
-@DriftDatabase(tables: [ProductsTable, OrdersTable, ProductVariants, OrderItems])
+@DriftDatabase(
+  tables: [
+    ProductsTable,
+    OrdersTable,
+    ProductVariants,
+    OrderItems,
+    CustomizationZones,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   final bool _seedDemoData;
 
@@ -71,7 +80,7 @@ class AppDatabase extends _$AppDatabase {
   ];
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -88,8 +97,12 @@ class AppDatabase extends _$AppDatabase {
           if (from < 4) {
             await m.createTable(orderItems);
           }
+          if (from < 5) {
+            await _migrateToV5(m);
+          }
         },
         beforeOpen: (details) async {
+          await customStatement('PRAGMA foreign_keys = ON');
           await _ensureV3TablesAndColumns();
           if (_seedDemoData) {
             final existingProducts = await select(productsTable).get();
@@ -148,6 +161,24 @@ class AppDatabase extends _$AppDatabase {
     }
   }
 
+  Future<void> _migrateToV5(Migrator m) async {
+    try {
+      await m.addColumn(productsTable, productsTable.isCustomizable);
+    } catch (_) {
+      // Column may already exist from a prior partial migration
+    }
+    try {
+      await m.addColumn(orderItems, orderItems.customizationsJson);
+    } catch (_) {
+      // Column may already exist from a prior partial migration
+    }
+    try {
+      await m.createTable(customizationZones);
+    } catch (_) {
+      // Table may already exist
+    }
+  }
+
   Future<void> _ensureV3TablesAndColumns() async {
     for (final ddl in [
       "ALTER TABLE products_table ADD COLUMN store_id TEXT NOT NULL DEFAULT 'store_default'",
@@ -196,7 +227,34 @@ class AppDatabase extends _$AppDatabase {
         'option_value TEXT, '
         'product_title TEXT NOT NULL, '
         'unit_price REAL NOT NULL, '
-        'quantity INTEGER NOT NULL'
+        'quantity INTEGER NOT NULL, '
+        'customizations_json TEXT'
+        ')',
+      );
+      for (final ddl in [
+        'ALTER TABLE products_table ADD COLUMN is_customizable INTEGER NOT NULL DEFAULT 0',
+        'ALTER TABLE order_items ADD COLUMN customizations_json TEXT',
+      ]) {
+        try {
+          await customStatement(ddl);
+        } catch (_) {
+          // Column already exists
+        }
+      }
+      await customStatement(
+        'CREATE TABLE IF NOT EXISTS customization_zones ('
+        'id TEXT NOT NULL PRIMARY KEY, '
+        'product_id TEXT NOT NULL REFERENCES products_table (id) ON DELETE CASCADE, '
+        'zone_name TEXT NOT NULL, '
+        'helper_text TEXT, '
+        'preview_image_url TEXT, '
+        'display_order INTEGER NOT NULL DEFAULT 0, '
+        'allow_text INTEGER NOT NULL DEFAULT 1, '
+        'allow_image INTEGER NOT NULL DEFAULT 0, '
+        'allow_color INTEGER NOT NULL DEFAULT 0, '
+        'max_text_length INTEGER, '
+        'extra_price REAL NOT NULL DEFAULT 0.0, '
+        'is_required INTEGER NOT NULL DEFAULT 0'
         ')',
       );
     } catch (_) {
@@ -448,7 +506,34 @@ class AppDatabase extends _$AppDatabase {
         'option_value TEXT, '
         'product_title TEXT NOT NULL, '
         'unit_price REAL NOT NULL, '
-        'quantity INTEGER NOT NULL'
+        'quantity INTEGER NOT NULL, '
+        'customizations_json TEXT'
+        ')',
+      );
+      for (final ddl in [
+        'ALTER TABLE products_table ADD COLUMN is_customizable INTEGER NOT NULL DEFAULT 0',
+        'ALTER TABLE order_items ADD COLUMN customizations_json TEXT',
+      ]) {
+        try {
+          await customStatement(ddl);
+        } catch (_) {
+          // Column already exists
+        }
+      }
+      await customStatement(
+        'CREATE TABLE IF NOT EXISTS customization_zones ('
+        'id TEXT NOT NULL PRIMARY KEY, '
+        'product_id TEXT NOT NULL REFERENCES products_table (id) ON DELETE CASCADE, '
+        'zone_name TEXT NOT NULL, '
+        'helper_text TEXT, '
+        'preview_image_url TEXT, '
+        'display_order INTEGER NOT NULL DEFAULT 0, '
+        'allow_text INTEGER NOT NULL DEFAULT 1, '
+        'allow_image INTEGER NOT NULL DEFAULT 0, '
+        'allow_color INTEGER NOT NULL DEFAULT 0, '
+        'max_text_length INTEGER, '
+        'extra_price REAL NOT NULL DEFAULT 0.0, '
+        'is_required INTEGER NOT NULL DEFAULT 0'
         ')',
       );
       final rows = await customSelect(
@@ -516,6 +601,50 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
+  Stream<List<CustomizationZone>> watchCustomizationZones(String productId) {
+    return (select(customizationZones)
+          ..where((t) => t.productId.equals(productId))
+          ..orderBy([
+            (t) => OrderingTerm.asc(t.displayOrder),
+            (t) => OrderingTerm.asc(t.zoneName),
+          ]))
+        .watch();
+  }
+
+  Future<List<CustomizationZone>> getCustomizationZones(String productId) {
+    return (select(customizationZones)
+          ..where((t) => t.productId.equals(productId))
+          ..orderBy([
+            (t) => OrderingTerm.asc(t.displayOrder),
+            (t) => OrderingTerm.asc(t.zoneName),
+          ]))
+        .get();
+  }
+
+  Future<void> upsertCustomizationZone(CustomizationZonesCompanion zone) {
+    return into(customizationZones).insertOnConflictUpdate(zone);
+  }
+
+  Future<void> deleteCustomizationZone(String zoneId) {
+    return (delete(customizationZones)..where((t) => t.id.equals(zoneId))).go();
+  }
+
+  Future<void> replaceCustomizationZones({
+    required String productId,
+    required List<CustomizationZonesCompanion> zones,
+  }) {
+    return transaction(() async {
+      await (delete(customizationZones)
+            ..where((t) => t.productId.equals(productId)))
+          .go();
+      for (final zone in zones) {
+        await into(customizationZones).insertOnConflictUpdate(zone);
+      }
+      await (update(productsTable)..where((t) => t.id.equals(productId)))
+          .write(ProductsTableCompanion(isCustomizable: Value(zones.isNotEmpty)));
+    });
+  }
+
   Future<void> placeOrderAtomic({
     required String orderId,
     required String customerId,
@@ -529,6 +658,7 @@ class AppDatabase extends _$AppDatabase {
           String title,
           double unitPrice,
           int quantity,
+          String? customizationsJson,
         })> items,
   }) {
     return transaction(() async {
@@ -560,6 +690,10 @@ class AppDatabase extends _$AppDatabase {
             productTitle: item.title,
             unitPrice: item.unitPrice,
             quantity: item.quantity,
+            customizationsJson: item.customizationsJson != null &&
+                    item.customizationsJson!.isNotEmpty
+                ? Value(item.customizationsJson)
+                : const Value.absent(),
           ),
         );
 
