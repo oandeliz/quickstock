@@ -43,3 +43,12 @@ Stream<List<OrdersTableData>> completedOrders(CompletedOrdersRef ref) {
   final db = ref.watch(appDatabaseProvider);
   return db.watchCompletedOrders();
 }
+
+@riverpod
+Stream<List<OrderItem>> orderItemsForOrder(
+  OrderItemsForOrderRef ref,
+  String orderId,
+) {
+  final db = ref.watch(appDatabaseProvider);
+  return db.watchOrderItems(orderId);
+}

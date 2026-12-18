@@ -1,4 +1,5 @@
 import 'package:quickstock/core/database/app_database.dart';
+import 'package:quickstock/features/inventory/domain/customization_zone_spec.dart';
 
 class CartItem {
   final String productId;
@@ -9,7 +10,9 @@ class CartItem {
   final int quantity;
   final String? imageUrl;
   final String storeId;
-  final String? customizationsJson;
+  final List<SelectedZoneCustomization> customizations;
+  final List<CustomizationZoneSpec> customizationZones;
+  final String? _customizationsJson;
   final ProductsTableData? _productData;
 
   CartItem({
@@ -22,9 +25,12 @@ class CartItem {
     required this.quantity,
     this.imageUrl,
     this.storeId = 'store_default',
-    this.customizationsJson,
+    this.customizations = const [],
+    this.customizationZones = const [],
+    String? customizationsJson,
     ProductsTableData? product,
   })  : _productData = product,
+        _customizationsJson = customizationsJson,
         size = optionValue ?? size,
         productId = productId ?? product?.id ?? '',
         name = name ?? product?.title ?? '',
@@ -33,9 +39,23 @@ class CartItem {
   /// Selected variant option label (e.g. `'M'`, `'128GB'`, `'Standard'`).
   String? get optionValue => size;
 
-  /// Unique cart line identifier combining [variantId] (when present) or [productId].
-  String get cartLineKey =>
-      (variantId != null && variantId!.isNotEmpty) ? variantId! : productId;
+  String? get customizationsJson =>
+      _customizationsJson ?? SelectedZoneCustomization.encodeList(customizations);
+
+  double get customizationUpcharge => customizations
+      .where((c) => c.hasValue)
+      .fold<double>(0.0, (sum, c) => sum + c.extraPrice);
+
+  double get effectiveUnitPrice => unitPrice + customizationUpcharge;
+
+  /// Unique cart line identifier combining [variantId] (or [productId]) and customizations.
+  String get cartLineKey {
+    final baseKey =
+        (variantId != null && variantId!.isNotEmpty) ? variantId! : productId;
+    final json = customizationsJson;
+    if (json == null || json.isEmpty) return baseKey;
+    return '${baseKey}_${json.hashCode}';
+  }
 
   ProductsTableData get product =>
       _productData ??
@@ -53,7 +73,7 @@ class CartItem {
         lastUpdated: DateTime.now(),
       );
 
-  double get lineTotal => unitPrice * quantity;
+  double get lineTotal => effectiveUnitPrice * quantity;
 
   CartItem copyWith({
     String? productId,
@@ -64,6 +84,8 @@ class CartItem {
     int? quantity,
     String? imageUrl,
     String? storeId,
+    List<SelectedZoneCustomization>? customizations,
+    List<CustomizationZoneSpec>? customizationZones,
     String? customizationsJson,
     ProductsTableData? product,
   }) {
@@ -76,7 +98,9 @@ class CartItem {
       quantity: quantity ?? this.quantity,
       imageUrl: imageUrl ?? this.imageUrl,
       storeId: storeId ?? this.storeId,
-      customizationsJson: customizationsJson ?? this.customizationsJson,
+      customizations: customizations ?? this.customizations,
+      customizationZones: customizationZones ?? this.customizationZones,
+      customizationsJson: customizationsJson ?? _customizationsJson,
       product: product ?? _productData,
     );
   }

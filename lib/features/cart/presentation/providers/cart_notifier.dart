@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/database/app_database.dart';
 import 'package:quickstock/features/cart/domain/cart_item.dart';
+import 'package:quickstock/features/inventory/domain/customization_zone_spec.dart';
 
 class CartNotifier extends Notifier<List<CartItem>> {
   @override
@@ -16,6 +17,8 @@ class CartNotifier extends Notifier<List<CartItem>> {
     String? size,
     String? imageUrl,
     String storeId = 'store_default',
+    List<SelectedZoneCustomization> customizations = const [],
+    List<CustomizationZoneSpec> customizationZones = const [],
   }) {
     final resolvedVariantId = variant?.id ?? variantId;
     final resolvedSize = variant?.optionValue ?? optionValue ?? size;
@@ -24,6 +27,11 @@ class CartNotifier extends Notifier<List<CartItem>> {
       CartItem item => item.copyWith(
           variantId: resolvedVariantId ?? item.variantId,
           size: resolvedSize ?? item.size,
+          customizations:
+              customizations.isNotEmpty ? customizations : item.customizations,
+          customizationZones: customizationZones.isNotEmpty
+              ? customizationZones
+              : item.customizationZones,
         ),
       ProductsTableData product => CartItem(
           productId: product.id,
@@ -34,6 +42,8 @@ class CartNotifier extends Notifier<List<CartItem>> {
           quantity: 1,
           imageUrl: imageUrl,
           storeId: storeId,
+          customizations: customizations,
+          customizationZones: customizationZones,
           product: product,
         ),
       _ => throw ArgumentError.value(
@@ -136,7 +146,7 @@ class CartNotifier extends Notifier<List<CartItem>> {
   double get subtotalAmount {
     return state.fold(
       0.0,
-      (sum, item) => sum + (item.unitPrice * item.quantity),
+      (sum, item) => sum + item.lineTotal,
     );
   }
 

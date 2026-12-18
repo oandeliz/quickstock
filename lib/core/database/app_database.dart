@@ -790,6 +790,11 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
+  Stream<List<OrderItem>> watchOrderItems(String orderId) {
+    return (select(orderItems)..where((t) => t.orderId.equals(orderId)))
+        .watch();
+  }
+
   Stream<List<OrdersTableData>> watchCompletedOrders() {
     return (select(ordersTable)
           ..where((t) => t.status.equalsValue(OrderStatus.delivered)))

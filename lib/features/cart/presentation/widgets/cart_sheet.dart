@@ -54,7 +54,7 @@ class _CartSheetState extends ConsumerState<CartSheet> {
               variantId: item.variantId,
               optionValue: item.optionValue,
               title: item.name,
-              unitPrice: item.unitPrice,
+              unitPrice: item.effectiveUnitPrice,
               quantity: item.quantity,
               customizationsJson: item.customizationsJson,
             ),
@@ -328,8 +328,8 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                                           const SizedBox(height: 4),
                                           Text(
                                             s.tr(
-                                              es: '\$${item.unitPrice.toStringAsFixed(2)} c/u • \$${item.lineTotal.toStringAsFixed(2)}',
-                                              en: '\$${item.unitPrice.toStringAsFixed(2)} each • \$${item.lineTotal.toStringAsFixed(2)}',
+                                              es: '\$${item.effectiveUnitPrice.toStringAsFixed(2)} c/u • \$${item.lineTotal.toStringAsFixed(2)}',
+                                              en: '\$${item.effectiveUnitPrice.toStringAsFixed(2)} each • \$${item.lineTotal.toStringAsFixed(2)}',
                                             ),
                                             style: TextStyle(
                                               color: theme.colorScheme.primary,
@@ -337,6 +337,25 @@ class _CartSheetState extends ConsumerState<CartSheet> {
                                               fontSize: 13,
                                             ),
                                           ),
+                                          if (item.customizations.isNotEmpty) ...[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              item.customizations
+                                                  .where((c) => c.hasValue)
+                                                  .map(
+                                                    (c) =>
+                                                        '${c.zoneName}: ${c.textValue ?? c.colorHex ?? s.tr(es: "Imagen", en: "Image")}',
+                                                  )
+                                                  .join(' • '),
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: theme.colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ],
                                         ],
                                       ),
                                     ),
