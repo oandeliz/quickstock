@@ -11,6 +11,7 @@ Future<File> _getRolesFile() async {
 }
 
 Future<String?> readSavedRolesJson() async {
+  if (Platform.environment.containsKey('FLUTTER_TEST')) return null;
   try {
     final file = await _getRolesFile();
     if (await file.exists()) {
@@ -23,6 +24,7 @@ Future<String?> readSavedRolesJson() async {
 }
 
 Future<void> writeSavedRolesJson(String json) async {
+  if (Platform.environment.containsKey('FLUTTER_TEST')) return;
   try {
     final file = await _getRolesFile();
     await file.writeAsString(json, flush: true);
