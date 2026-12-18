@@ -13,6 +13,7 @@ import 'package:quickstock/features/customer/presentation/screens/customer_store
 import 'package:quickstock/features/customer/presentation/screens/product_detail_screen.dart';
 import 'package:quickstock/features/customer/presentation/widgets/similar_items_carousel.dart';
 import 'package:quickstock/features/delivery/presentation/screens/driver_dashboard_screen.dart';
+import 'package:quickstock/features/inventory/domain/customization_zone_spec.dart';
 import 'package:quickstock/features/inventory/presentation/providers/inventory_notifier.dart';
 import 'package:quickstock/features/navigation/presentation/screens/dev_role_shell.dart';
 import 'package:quickstock/features/orders/presentation/widgets/delivery_qr_view.dart';
@@ -565,6 +566,119 @@ void main() {
         expect(zones.length, 2);
         expect(zones[0].zoneName, 'Front');
         expect(zones[1].zoneName, 'Area 2');
+
+        await unmountTree(tester);
+      },
+    );
+
+    testWidgets(
+      'ProductDetailScreen customizer -> Cart upcharges -> WorkerFloorScreen Print Ticket checklist',
+      (tester) async {
+        final container = ProviderContainer(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(testDb),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final notifier = container.read(inventoryNotifierProvider.notifier);
+        await notifier.addNewProduct(
+          title: 'Custom Team Tee',
+          category: 'Clothing',
+          price: 25.00,
+          stockCount: 8,
+          isSingleItem: true,
+          isCustomizable: true,
+          customizationZones: const [
+            CustomizationZoneSpec(
+              id: 'z_front',
+              zoneName: 'Front Chest',
+              helperText: 'Centered 2 inches below collar',
+              displayOrder: 0,
+              allowText: true,
+              maxTextLength: 15,
+              extraPrice: 5.00,
+              isRequired: true,
+            ),
+          ],
+        );
+
+        final product = (await testDb.select(testDb.productsTable).get())
+            .firstWhere((p) => p.title == 'Custom Team Tee');
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              home: ProductDetailScreen(productId: product.id),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Customize Your Item'), findsOneWidget);
+        expect(find.text('Centered 2 inches below collar'), findsOneWidget);
+
+        // Required zone blocks Add to Cart until filled
+        final addToCartBtn = find.text('Add to Cart');
+        await tester.ensureVisible(addToCartBtn);
+        await tester.tap(addToCartBtn);
+        await tester.pumpAndSettle();
+        expect(container.read(cartNotifierProvider), isEmpty);
+        expect(find.textContaining('Please complete required zones'), findsOneWidget);
+
+        // Fill required zone -> price updates to $30.00 ($25 + $5)
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Custom Text for Front Chest'),
+          'TIGERS 99',
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('\$30.00'), findsOneWidget);
+
+        await tester.ensureVisible(addToCartBtn);
+        await tester.tap(addToCartBtn);
+        await tester.pumpAndSettle();
+
+        final cart = container.read(cartNotifierProvider);
+        expect(cart.length, 1);
+        expect(cart.first.effectiveUnitPrice, 30.00);
+        expect(cart.first.lineTotal, 30.00);
+
+        // Checkout saves customizationsJson to OrderItems
+        await tester.tap(find.byType(CartBadgeButton));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Checkout'));
+        await tester.pumpAndSettle();
+
+        final orderItems = await testDb.select(testDb.orderItems).get();
+        expect(orderItems.length, 1);
+        expect(orderItems.first.unitPrice, 30.00);
+        expect(orderItems.first.customizationsJson, isNotNull);
+
+        // Open WorkerFloorScreen Outbound Packing -> Print Ticket
+        await unmountTree(tester);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(
+              home: WorkerFloorScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.drag(find.byType(TabBar), const Offset(-300, 0));
+        await tester.pumpAndSettle();
+        final outboundTab = find.widgetWithText(Tab, 'Outbound Packing');
+        await tester.tap(outboundTab);
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('Order #'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Zone Print Checklist'), findsOneWidget);
+        expect(find.text('Front Chest'), findsOneWidget);
+        expect(find.text('Centered 2 inches below collar'), findsOneWidget);
+        expect(find.text('Text: "TIGERS 99"'), findsOneWidget);
 
         await unmountTree(tester);
       },

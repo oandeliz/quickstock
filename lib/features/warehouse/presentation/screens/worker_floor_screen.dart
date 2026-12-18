@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/database/app_database.dart';
 import 'package:quickstock/core/l10n/app_localizations.dart';
 import 'package:quickstock/core/l10n/language_toggle_button.dart';
+import 'package:quickstock/features/inventory/domain/customization_zone_spec.dart';
 import 'package:quickstock/features/inventory/presentation/providers/inventory_notifier.dart';
 import 'package:quickstock/features/inventory/presentation/widgets/product_media_thumbnail.dart';
 import 'package:quickstock/features/orders/presentation/providers/order_notifier.dart';
@@ -742,18 +743,7 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
                   ),
                 ),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        s.tr(
-                          es: 'Abriendo guía de empaque...',
-                          en: 'Opening packing slip...',
-                        ),
-                      ),
-                    ),
-                  );
-                },
+                onTap: () => _showPrintTicketSheet(context, order, s),
               ),
             );
           },
@@ -761,6 +751,348 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
       },
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, st) => Center(child: Text('Error: $e')),
+    );
+  }
+
+  void _showPrintTicketSheet(
+    BuildContext context,
+    OrdersTableData order,
+    AppStrings s,
+  ) {
+    final shortId = order.id.split('_').last;
+    final checkedZones = <String>{};
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.72,
+          minChildSize: 0.45,
+          maxChildSize: 0.95,
+          expand: false,
+          builder: (_, scrollController) {
+            return Consumer(
+              builder: (context, sheetRef, _) {
+                final theme = Theme.of(context);
+                final itemsAsync =
+                    sheetRef.watch(orderItemsForOrderProvider(order.id));
+                return StatefulBuilder(
+                  builder: (context, setSheetState) {
+                    return Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.print_outlined),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      s.tr(
+                                        es: 'Ticket de Impresión • Pedido #$shortId',
+                                        en: 'Print Ticket • Order #$shortId',
+                                      ),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 17,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Token: ${order.deliveryToken} • \$${order.totalAmount.toStringAsFixed(2)}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: theme
+                                            .colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.close),
+                                onPressed: () => Navigator.pop(sheetCtx),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Divider(height: 1),
+                        Expanded(
+                          child: itemsAsync.when(
+                            loading: () => const Center(
+                              child: CircularProgressIndicator(),
+                            ),
+                            error: (e, _) => Center(child: Text('Error: $e')),
+                            data: (items) {
+                              if (items.isEmpty) {
+                                return Center(
+                                  child: Text(
+                                    s.tr(
+                                      es: 'Sin artículos registrados en este pedido.',
+                                      en: 'No line items recorded for this order.',
+                                    ),
+                                  ),
+                                );
+                              }
+                              return ListView.separated(
+                                controller: scrollController,
+                                padding: const EdgeInsets.all(16),
+                                itemCount: items.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 12),
+                                itemBuilder: (context, idx) {
+                                  final item = items[idx];
+                                  final customizations =
+                                      SelectedZoneCustomization.decodeList(
+                                    item.customizationsJson,
+                                  );
+                                  final zoneSpecs = sheetRef
+                                          .watch(
+                                            customizationZonesForProductProvider(
+                                              item.productId,
+                                            ),
+                                          )
+                                          .valueOrNull ??
+                                      const <CustomizationZoneSpec>[];
+
+                                  return Card(
+                                    elevation: 0,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      side: BorderSide(
+                                        color:
+                                            theme.colorScheme.outlineVariant,
+                                      ),
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(12),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  '${item.quantity}x ${item.productTitle}',
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 15,
+                                                  ),
+                                                ),
+                                              ),
+                                              Chip(
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                label: Text(
+                                                  item.optionValue ??
+                                                      'Standard',
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          if (customizations.isNotEmpty) ...[
+                                            const Divider(height: 16),
+                                            Text(
+                                              s.tr(
+                                                es: 'Lista de Zonas a Imprimir',
+                                                en: 'Zone Print Checklist',
+                                              ),
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.bold,
+                                                color:
+                                                    theme.colorScheme.primary,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 8),
+                                            for (final c in customizations) ...[
+                                              Builder(
+                                                builder: (context) {
+                                                  final spec = zoneSpecs
+                                                      .where(
+                                                        (z) => z.id == c.zoneId,
+                                                      )
+                                                      .firstOrNull;
+                                                  final checkKey =
+                                                      '${item.id}_${c.zoneId}';
+                                                  final isChecked = checkedZones
+                                                      .contains(checkKey);
+                                                  return Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                      bottom: 8,
+                                                    ),
+                                                    child: InkWell(
+                                                      onTap: () {
+                                                        setSheetState(() {
+                                                          if (isChecked) {
+                                                            checkedZones.remove(
+                                                              checkKey,
+                                                            );
+                                                          } else {
+                                                            checkedZones.add(
+                                                              checkKey,
+                                                            );
+                                                          }
+                                                        });
+                                                      },
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        8,
+                                                      ),
+                                                      child: Row(
+                                                        crossAxisAlignment:
+                                                            CrossAxisAlignment
+                                                                .start,
+                                                        children: [
+                                                          Icon(
+                                                            isChecked
+                                                                ? Icons
+                                                                    .check_box
+                                                                : Icons
+                                                                    .check_box_outline_blank,
+                                                            color: isChecked
+                                                                ? Colors.green
+                                                                : theme
+                                                                    .colorScheme
+                                                                    .onSurfaceVariant,
+                                                          ),
+                                                          const SizedBox(
+                                                            width: 8,
+                                                          ),
+                                                          if (spec
+                                                                  ?.previewImageUrl !=
+                                                              null) ...[
+                                                            ProductMediaThumbnail(
+                                                              mediaUrl: spec!
+                                                                  .previewImageUrl,
+                                                              mediaType:
+                                                                  'image',
+                                                              width: 44,
+                                                              height: 44,
+                                                              borderRadius: 6,
+                                                              iconSize: 20,
+                                                            ),
+                                                            const SizedBox(
+                                                              width: 8,
+                                                            ),
+                                                          ],
+                                                          Expanded(
+                                                            child: Column(
+                                                              crossAxisAlignment:
+                                                                  CrossAxisAlignment
+                                                                      .start,
+                                                              children: [
+                                                                Text(
+                                                                  c.zoneName,
+                                                                  style: TextStyle(
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w700,
+                                                                    decoration: isChecked
+                                                                        ? TextDecoration
+                                                                            .lineThrough
+                                                                        : null,
+                                                                  ),
+                                                                ),
+                                                                if (spec?.helperText !=
+                                                                        null &&
+                                                                    spec!
+                                                                        .helperText!
+                                                                        .trim()
+                                                                        .isNotEmpty)
+                                                                  Text(
+                                                                    spec
+                                                                        .helperText!,
+                                                                    style:
+                                                                        TextStyle(
+                                                                      fontSize:
+                                                                          11,
+                                                                      color: theme
+                                                                          .colorScheme
+                                                                          .onSurfaceVariant,
+                                                                    ),
+                                                                  ),
+                                                                if (c.textValue !=
+                                                                    null)
+                                                                  Text(
+                                                                    '${s.tr(es: "Texto", en: "Text")}: "${c.textValue}"',
+                                                                    style:
+                                                                        const TextStyle(
+                                                                      fontSize:
+                                                                          12,
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .w600,
+                                                                    ),
+                                                                  ),
+                                                                if (c.colorHex !=
+                                                                    null)
+                                                                  Text(
+                                                                    'Color: ${c.colorHex}',
+                                                                    style:
+                                                                        const TextStyle(
+                                                                      fontSize:
+                                                                          12,
+                                                                    ),
+                                                                  ),
+                                                                if (c.imageUrl !=
+                                                                    null) ...[
+                                                                  const SizedBox(
+                                                                    height: 4,
+                                                                  ),
+                                                                  ProductMediaThumbnail(
+                                                                    mediaUrl: c
+                                                                        .imageUrl,
+                                                                    mediaType:
+                                                                        'image',
+                                                                    width: 40,
+                                                                    height: 40,
+                                                                    borderRadius:
+                                                                        6,
+                                                                    iconSize:
+                                                                        18,
+                                                                  ),
+                                                                ],
+                                                              ],
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  );
+                                                },
+                                              ),
+                                            ],
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                );
+              },
+            );
+          },
+        );
+      },
     );
   }
 }
