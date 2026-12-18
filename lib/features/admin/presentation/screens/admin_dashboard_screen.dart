@@ -13,6 +13,7 @@ import 'package:quickstock/features/chat/data/chat_repository.dart';
 import 'package:quickstock/features/chat/presentation/screens/chat_inbox_screen.dart';
 import 'package:quickstock/features/customer/presentation/screens/customer_storefront_screen.dart';
 import 'package:quickstock/features/delivery/presentation/screens/driver_dashboard_screen.dart';
+import 'package:quickstock/features/inventory/domain/customization_zone_spec.dart';
 import 'package:quickstock/features/inventory/presentation/providers/inventory_notifier.dart';
 import 'package:quickstock/features/inventory/presentation/widgets/product_media_thumbnail.dart';
 import 'package:quickstock/features/orders/presentation/providers/order_notifier.dart';
@@ -42,6 +43,62 @@ class _VariantRowControllers {
   }
 }
 
+class _CustomizationZoneRowControllers {
+  final String id;
+  final TextEditingController zoneNameCtrl;
+  final TextEditingController helperTextCtrl;
+  final TextEditingController previewUrlCtrl;
+  final TextEditingController maxTextLengthCtrl;
+  final TextEditingController extraPriceCtrl;
+  bool allowText;
+  bool allowImage;
+  bool allowColor;
+  bool isRequired;
+  String? pickedPhotoUri;
+
+  _CustomizationZoneRowControllers({
+    String? id,
+    String zoneName = '',
+    String helperText = '',
+    String previewImageUrl = '',
+    int? maxTextLength,
+    double extraPrice = 0.0,
+    this.allowText = true,
+    this.allowImage = false,
+    this.allowColor = false,
+    this.isRequired = false,
+  })  : id = id ?? '',
+        zoneNameCtrl = TextEditingController(text: zoneName),
+        helperTextCtrl = TextEditingController(text: helperText),
+        previewUrlCtrl = TextEditingController(
+          text: previewImageUrl.startsWith('data:') ? '' : previewImageUrl,
+        ),
+        pickedPhotoUri =
+            previewImageUrl.startsWith('data:') ? previewImageUrl : null,
+        maxTextLengthCtrl = TextEditingController(
+          text: maxTextLength != null ? maxTextLength.toString() : '',
+        ),
+        extraPriceCtrl = TextEditingController(
+          text: extraPrice.toStringAsFixed(2),
+        );
+
+  String? get effectivePreviewImageUrl {
+    if (pickedPhotoUri != null && pickedPhotoUri!.trim().isNotEmpty) {
+      return pickedPhotoUri!.trim();
+    }
+    final typed = previewUrlCtrl.text.trim();
+    return typed.isEmpty ? null : typed;
+  }
+
+  void dispose() {
+    zoneNameCtrl.dispose();
+    helperTextCtrl.dispose();
+    previewUrlCtrl.dispose();
+    maxTextLengthCtrl.dispose();
+    extraPriceCtrl.dispose();
+  }
+}
+
 class AdminDashboardScreen extends ConsumerStatefulWidget {
   const AdminDashboardScreen({super.key});
 
@@ -60,16 +117,22 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     });
   }
 
-  void _showAddProductModal(
+  Future<void> _showAddProductModal(
     BuildContext context,
     AppStrings s, {
     ProductWithVariants? existing,
-  }) {
+  }) async {
     final existingProduct = existing?.product;
     final mediaMap =
         ref.read(productMediaMapProvider).valueOrNull ?? const {};
     final existingMedia =
         existingProduct != null ? mediaMap[existingProduct.id] : null;
+    final existingZones = existingProduct != null
+        ? await ref
+            .read(inventoryRepositoryProvider)
+            .getCustomizationZones(existingProduct.id)
+        : const <CustomizationZoneSpec>[];
+    if (!context.mounted) return;
 
     final titleCtrl = TextEditingController(
       text: existingProduct?.title ?? '',
@@ -117,6 +180,25 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         : [initialCategory, ...baseCategories];
     String selectedCategory = initialCategory;
     bool isSingleItem = existing?.isSingleItem ?? true;
+    bool isCustomizable =
+        (existingProduct?.isCustomizable ?? false) || existingZones.isNotEmpty;
+
+    final List<_CustomizationZoneRowControllers> zoneRows = existingZones
+        .map(
+          (z) => _CustomizationZoneRowControllers(
+            id: z.id,
+            zoneName: z.zoneName,
+            helperText: z.helperText ?? '',
+            previewImageUrl: z.previewImageUrl ?? '',
+            maxTextLength: z.maxTextLength,
+            extraPrice: z.extraPrice,
+            allowText: z.allowText,
+            allowImage: z.allowImage,
+            allowColor: z.allowColor,
+            isRequired: z.isRequired,
+          ),
+        )
+        .toList();
 
     final List<_VariantRowControllers> variantRows =
         (existing != null && !existing.isSingleItem)
@@ -676,6 +758,411 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                       border: const OutlineInputBorder(),
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      s.tr(
+                        es: 'Producto Personalizable',
+                        en: 'Customizable Product',
+                      ),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
+                    subtitle: Text(
+                      s.tr(
+                        es: 'Define zonas con nombre libre, foto de referencia y precio extra.',
+                        en: 'Define custom areas with reference photos and optional extra pricing.',
+                      ),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    value: isCustomizable,
+                    onChanged: (val) {
+                      setModalState(() {
+                        isCustomizable = val;
+                        if (val && zoneRows.isEmpty) {
+                          zoneRows.add(_CustomizationZoneRowControllers());
+                        }
+                      });
+                    },
+                  ),
+                  if (isCustomizable) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          s.tr(
+                            es: 'Zonas de Personalización',
+                            en: 'Customization Zones',
+                          ),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () {
+                            setModalState(() {
+                              zoneRows.add(_CustomizationZoneRowControllers());
+                            });
+                          },
+                          icon: const Icon(Icons.add, size: 18),
+                          label: Text(
+                            s.tr(es: 'Agregar Zona', en: 'Add Zone'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    for (int zIdx = 0; zIdx < zoneRows.length; zIdx++) ...[
+                      Card(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .outlineVariant,
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      s.tr(
+                                        es: 'Zona ${zIdx + 1}',
+                                        en: 'Zone ${zIdx + 1}',
+                                      ),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(
+                                      Icons.arrow_upward,
+                                      size: 18,
+                                    ),
+                                    tooltip: s.tr(
+                                      es: 'Subir',
+                                      en: 'Move Up',
+                                    ),
+                                    onPressed: zIdx > 0
+                                        ? () {
+                                            setModalState(() {
+                                              final moved =
+                                                  zoneRows.removeAt(zIdx);
+                                              zoneRows.insert(zIdx - 1, moved);
+                                            });
+                                          }
+                                        : null,
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(
+                                      Icons.arrow_downward,
+                                      size: 18,
+                                    ),
+                                    tooltip: s.tr(
+                                      es: 'Bajar',
+                                      en: 'Move Down',
+                                    ),
+                                    onPressed: zIdx < zoneRows.length - 1
+                                        ? () {
+                                            setModalState(() {
+                                              final moved =
+                                                  zoneRows.removeAt(zIdx);
+                                              zoneRows.insert(zIdx + 1, moved);
+                                            });
+                                          }
+                                        : null,
+                                  ),
+                                  IconButton(
+                                    icon: Icon(
+                                      Icons.delete_outline,
+                                      size: 18,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .error,
+                                    ),
+                                    tooltip: s.tr(
+                                      es: 'Eliminar zona',
+                                      en: 'Remove zone',
+                                    ),
+                                    onPressed: () {
+                                      setModalState(() {
+                                        zoneRows.removeAt(zIdx).dispose();
+                                      });
+                                    },
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: zoneRows[zIdx].zoneNameCtrl,
+                                decoration: InputDecoration(
+                                  labelText: s.tr(
+                                    es: 'Nombre de Zona (o vacío = Área ${zIdx + 1})',
+                                    en: 'Zone Name (blank = Area ${zIdx + 1})',
+                                  ),
+                                  hintText: 'Front, Back, Left Sleeve...',
+                                  isDense: true,
+                                  border: const OutlineInputBorder(),
+                                ),
+                                textCapitalization: TextCapitalization.words,
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: [
+                                  for (final suggestion in const [
+                                    'Front',
+                                    'Back',
+                                    'Top',
+                                    'Bottom',
+                                    'Left Side',
+                                    'Right Side',
+                                    'Inside',
+                                  ])
+                                    ActionChip(
+                                      visualDensity: VisualDensity.compact,
+                                      label: Text(
+                                        suggestion,
+                                        style: const TextStyle(fontSize: 11),
+                                      ),
+                                      onPressed: () {
+                                        setModalState(() {
+                                          zoneRows[zIdx].zoneNameCtrl.text =
+                                              suggestion;
+                                        });
+                                      },
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: zoneRows[zIdx].helperTextCtrl,
+                                decoration: InputDecoration(
+                                  labelText: s.tr(
+                                    es: 'Nota de ubicación (Opcional)',
+                                    en: 'Placement Note (Optional)',
+                                  ),
+                                  hintText: 'Centered 2 inches below collar',
+                                  isDense: true,
+                                  border: const OutlineInputBorder(),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  if (zoneRows[zIdx].effectivePreviewImageUrl !=
+                                      null) ...[
+                                    ProductMediaThumbnail(
+                                      mediaUrl: zoneRows[zIdx]
+                                          .effectivePreviewImageUrl,
+                                      mediaType: 'image',
+                                      width: 44,
+                                      height: 44,
+                                      borderRadius: 8,
+                                      iconSize: 20,
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                  OutlinedButton.icon(
+                                    onPressed: () async {
+                                      try {
+                                        final XFile? file =
+                                            await picker.pickImage(
+                                          source: ImageSource.gallery,
+                                          maxWidth: 900,
+                                          maxHeight: 900,
+                                          imageQuality: 78,
+                                        );
+                                        if (file == null) return;
+                                        final bytes = await file.readAsBytes();
+                                        final encoded = base64Encode(bytes);
+                                        setModalState(() {
+                                          zoneRows[zIdx].pickedPhotoUri =
+                                              'data:image/jpeg;base64,$encoded';
+                                          zoneRows[zIdx].previewUrlCtrl.clear();
+                                        });
+                                      } catch (_) {
+                                        // Ignore picker cancel/failure
+                                      }
+                                    },
+                                    icon: const Icon(
+                                      Icons.add_photo_alternate_outlined,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      s.tr(
+                                        es: 'Subir Foto de Zona',
+                                        en: 'Upload Zone Photo',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              TextField(
+                                controller: zoneRows[zIdx].previewUrlCtrl,
+                                onChanged: (val) {
+                                  if (val.trim().isNotEmpty) {
+                                    setModalState(() {
+                                      zoneRows[zIdx].pickedPhotoUri = null;
+                                    });
+                                  }
+                                },
+                                decoration: InputDecoration(
+                                  labelText: s.tr(
+                                    es: 'URL de Foto de Referencia (Opcional)',
+                                    en: 'Zone Photo URL (Optional)',
+                                  ),
+                                  isDense: true,
+                                  border: const OutlineInputBorder(),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 4,
+                                runSpacing: 0,
+                                children: [
+                                  SizedBox(
+                                    width: 145,
+                                    child: CheckboxListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      controlAffinity:
+                                          ListTileControlAffinity.leading,
+                                      title: Text(
+                                        s.tr(es: 'Texto', en: 'Allow Text'),
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                      value: zoneRows[zIdx].allowText,
+                                      onChanged: (v) => setModalState(
+                                        () => zoneRows[zIdx].allowText =
+                                            v ?? true,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 145,
+                                    child: CheckboxListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      controlAffinity:
+                                          ListTileControlAffinity.leading,
+                                      title: Text(
+                                        s.tr(es: 'Imagen', en: 'Allow Image'),
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                      value: zoneRows[zIdx].allowImage,
+                                      onChanged: (v) => setModalState(
+                                        () => zoneRows[zIdx].allowImage =
+                                            v ?? false,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 145,
+                                    child: CheckboxListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      controlAffinity:
+                                          ListTileControlAffinity.leading,
+                                      title: Text(
+                                        s.tr(es: 'Color', en: 'Allow Color'),
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                      value: zoneRows[zIdx].allowColor,
+                                      onChanged: (v) => setModalState(
+                                        () => zoneRows[zIdx].allowColor =
+                                            v ?? false,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 145,
+                                    child: CheckboxListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      controlAffinity:
+                                          ListTileControlAffinity.leading,
+                                      title: Text(
+                                        s.tr(es: 'Obligatoria', en: 'Required'),
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                      value: zoneRows[zIdx].isRequired,
+                                      onChanged: (v) => setModalState(
+                                        () => zoneRows[zIdx].isRequired =
+                                            v ?? false,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  if (zoneRows[zIdx].allowText) ...[
+                                    Expanded(
+                                      child: TextField(
+                                        controller:
+                                            zoneRows[zIdx].maxTextLengthCtrl,
+                                        keyboardType: TextInputType.number,
+                                        inputFormatters: [
+                                          FilteringTextInputFormatter
+                                              .digitsOnly,
+                                        ],
+                                        decoration: InputDecoration(
+                                          labelText: s.tr(
+                                            es: 'Máx. caracteres',
+                                            en: 'Max Text Length',
+                                          ),
+                                          isDense: true,
+                                          border: const OutlineInputBorder(),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                  Expanded(
+                                    child: TextField(
+                                      controller: zoneRows[zIdx].extraPriceCtrl,
+                                      keyboardType:
+                                          const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                      decoration: InputDecoration(
+                                        labelText: s.tr(
+                                          es: 'Precio Extra',
+                                          en: 'Extra Price',
+                                        ),
+                                        prefixText: '\$',
+                                        isDense: true,
+                                        border: const OutlineInputBorder(),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                   const SizedBox(height: 24),
                   FilledButton.icon(
                     onPressed: () async {
@@ -746,6 +1233,39 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                               ? 'Option'
                               : variantLabelCtrl.text.trim());
 
+                      final List<CustomizationZoneSpec> zoneSpecs = [];
+                      if (isCustomizable) {
+                        for (int i = 0; i < zoneRows.length; i++) {
+                          final row = zoneRows[i];
+                          final rawName = row.zoneNameCtrl.text.trim();
+                          final resolvedName =
+                              rawName.isNotEmpty ? rawName : 'Area ${i + 1}';
+                          final helper = row.helperTextCtrl.text.trim();
+                          final maxLen = int.tryParse(
+                            row.maxTextLengthCtrl.text.trim(),
+                          );
+                          final extraPrice = double.tryParse(
+                                row.extraPriceCtrl.text.trim(),
+                              ) ??
+                              0.0;
+                          zoneSpecs.add(
+                            CustomizationZoneSpec(
+                              id: row.id,
+                              zoneName: resolvedName,
+                              helperText: helper.isEmpty ? null : helper,
+                              previewImageUrl: row.effectivePreviewImageUrl,
+                              displayOrder: i,
+                              allowText: row.allowText,
+                              allowImage: row.allowImage,
+                              allowColor: row.allowColor,
+                              maxTextLength: row.allowText ? maxLen : null,
+                              extraPrice: extraPrice,
+                              isRequired: row.isRequired,
+                            ),
+                          );
+                        }
+                      }
+
                       if (existingProduct == null) {
                         await ref
                             .read(inventoryNotifierProvider.notifier)
@@ -759,6 +1279,9 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                               description: desc.isEmpty ? null : desc,
                               variantLabel: effectiveVariantLabel,
                               isSingleItem: isSingleItem,
+                              isCustomizable:
+                                  isCustomizable && zoneSpecs.isNotEmpty,
+                              customizationZones: zoneSpecs,
                               mediaUrl: effectiveMediaUrl,
                               mediaType: selectedMediaType,
                               variants: isSingleItem ? null : variantInputs,
@@ -776,6 +1299,9 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                               description: desc.isEmpty ? null : desc,
                               variantLabel: effectiveVariantLabel,
                               isSingleItem: isSingleItem,
+                              isCustomizable:
+                                  isCustomizable && zoneSpecs.isNotEmpty,
+                              customizationZones: zoneSpecs,
                               mediaUrl: effectiveMediaUrl,
                               mediaType: selectedMediaType,
                               variants: isSingleItem

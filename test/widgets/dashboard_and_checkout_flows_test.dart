@@ -185,7 +185,10 @@ void main() {
           find.widgetWithText(TextField, 'Product Title'),
           'Linen Shirt',
         );
-        final switchFinder = find.byType(SwitchListTile);
+        final switchFinder = find.widgetWithText(
+          SwitchListTile,
+          'Single Item (No Variants)',
+        );
         await tester.ensureVisible(switchFinder);
         await tester.tap(switchFinder);
         await tester.pumpAndSettle();
@@ -482,6 +485,86 @@ void main() {
               ..where((v) => v.sku.equals('JKT-M')))
             .getSingle();
         expect(mVariant.stockCount, 4);
+
+        await unmountTree(tester);
+      },
+    );
+
+    testWidgets(
+      'AdminDashboardScreen: Customizable Product toggle saves quick-chip and auto-labeled Area zones',
+      (tester) async {
+        final container = ProviderContainer(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(testDb),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(
+              home: AdminDashboardScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final addBtn = find.text('Add Product');
+        await tester.ensureVisible(addBtn);
+        await tester.tap(addBtn);
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Product Title'),
+          'Custom Varsity Cap',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Price'),
+          '32.00',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Initial Stock'),
+          '15',
+        );
+
+        final customToggle = find.widgetWithText(
+          SwitchListTile,
+          'Customizable Product',
+        );
+        await tester.ensureVisible(customToggle);
+        await tester.tap(customToggle);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Customization Zones'), findsOneWidget);
+
+        // Tap quick-suggestion chip "Front" for Zone 1
+        final frontChip = find.widgetWithText(ActionChip, 'Front');
+        await tester.ensureVisible(frontChip);
+        await tester.tap(frontChip);
+        await tester.pumpAndSettle();
+
+        // Add Zone 2 and leave its name blank -> auto-labeled "Area 2"
+        final addZoneBtn = find.text('Add Zone');
+        await tester.ensureVisible(addZoneBtn);
+        await tester.tap(addZoneBtn);
+        await tester.pumpAndSettle();
+
+        final saveBtn = find.text('Save Product');
+        await tester.ensureVisible(saveBtn);
+        await tester.tap(saveBtn);
+        await tester.pumpAndSettle();
+
+        final products = await testDb.select(testDb.productsTable).get();
+        final cap = products.firstWhere(
+          (p) => p.title == 'Custom Varsity Cap',
+        );
+        expect(cap.isCustomizable, isTrue);
+
+        final zones = await testDb.getCustomizationZones(cap.id);
+        expect(zones.length, 2);
+        expect(zones[0].zoneName, 'Front');
+        expect(zones[1].zoneName, 'Area 2');
 
         await unmountTree(tester);
       },

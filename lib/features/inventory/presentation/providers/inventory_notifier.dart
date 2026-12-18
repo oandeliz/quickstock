@@ -100,6 +100,8 @@ class InventoryNotifier extends _$InventoryNotifier {
     String? description,
     String? variantLabel,
     bool isSingleItem = true,
+    bool isCustomizable = false,
+    List<CustomizationZoneSpec>? customizationZones,
     String? mediaUrl,
     String mediaType = 'image',
     Map<String, int>? sizeVariants,
@@ -158,36 +160,70 @@ class InventoryNotifier extends _$InventoryNotifier {
       );
     }
 
-    await db.into(db.productsTable).insertOnConflictUpdate(
-          ProductsTableCompanion.insert(
-            id: uniqueId,
-            storeId: Value(storeId),
-            title: title,
-            category: Value(category.trim().isEmpty ? 'General' : category.trim()),
-            description:
-                description != null ? Value(description) : const Value.absent(),
-            variantLabel: resolvedVariantLabel != null
-                ? Value(resolvedVariantLabel)
-                : const Value.absent(),
-            price: price,
-            stockCount: initialTotalStock,
+    final resolvedZones = isCustomizable
+        ? (customizationZones ?? const <CustomizationZoneSpec>[])
+        : const <CustomizationZoneSpec>[];
+
+    await db.transaction(() async {
+      await db.into(db.productsTable).insertOnConflictUpdate(
+            ProductsTableCompanion.insert(
+              id: uniqueId,
+              storeId: Value(storeId),
+              title: title,
+              category: Value(
+                category.trim().isEmpty ? 'General' : category.trim(),
+              ),
+              description: description != null
+                  ? Value(description)
+                  : const Value.absent(),
+              variantLabel: resolvedVariantLabel != null
+                  ? Value(resolvedVariantLabel)
+                  : const Value.absent(),
+              price: price,
+              stockCount: initialTotalStock,
+              isCustomizable: Value(isCustomizable && resolvedZones.isNotEmpty),
+            ),
+          );
+
+      for (final variant in resolvedVariants) {
+        final variantId = variant.id ??
+            'var_${uniqueId}_${variant.optionValue.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}_${++_idSequence}';
+        await db.upsertProductVariant(
+          ProductVariantsCompanion.insert(
+            id: variantId,
+            productId: uniqueId,
+            optionValue: variant.optionValue,
+            stockCount: variant.stockCount,
+            minThreshold: Value(variant.minThreshold),
+            sku: _resolveVariantSku(uniqueId, variant.optionValue, variant.sku),
           ),
         );
+      }
 
-    for (final variant in resolvedVariants) {
-      final variantId = variant.id ??
-          'var_${uniqueId}_${variant.optionValue.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}_${++_idSequence}';
-      await db.upsertProductVariant(
-        ProductVariantsCompanion.insert(
-          id: variantId,
+      if (resolvedZones.isNotEmpty) {
+        await db.replaceCustomizationZones(
           productId: uniqueId,
-          optionValue: variant.optionValue,
-          stockCount: variant.stockCount,
-          minThreshold: Value(variant.minThreshold),
-          sku: _resolveVariantSku(uniqueId, variant.optionValue, variant.sku),
-        ),
-      );
-    }
+          zones: [
+            for (var i = 0; i < resolvedZones.length; i++)
+              CustomizationZoneSpec(
+                id: resolvedZones[i].id.isNotEmpty
+                    ? resolvedZones[i].id
+                    : 'zone_${uniqueId}_${i}_${++_idSequence}',
+                zoneName: resolvedZones[i].zoneName,
+                helperText: resolvedZones[i].helperText,
+                previewImageUrl: resolvedZones[i].previewImageUrl,
+                displayOrder: i,
+                allowText: resolvedZones[i].allowText,
+                allowImage: resolvedZones[i].allowImage,
+                allowColor: resolvedZones[i].allowColor,
+                maxTextLength: resolvedZones[i].maxTextLength,
+                extraPrice: resolvedZones[i].extraPrice,
+                isRequired: resolvedZones[i].isRequired,
+              ).toCompanion(productId: uniqueId),
+          ],
+        );
+      }
+    });
   }
 
   String _resolveVariantSku(
@@ -213,6 +249,8 @@ class InventoryNotifier extends _$InventoryNotifier {
     String? description,
     String? variantLabel,
     bool isSingleItem = true,
+    bool isCustomizable = false,
+    List<CustomizationZoneSpec>? customizationZones,
     String? mediaUrl,
     String mediaType = 'image',
     List<ProductVariantInput>? variants,
@@ -250,38 +288,67 @@ class InventoryNotifier extends _$InventoryNotifier {
       );
     }
 
-    await db.upsertProduct(
-      ProductsTableCompanion(
-        id: Value(productId),
-        storeId: Value(storeId),
-        title: Value(title),
-        category: Value(category.trim().isEmpty ? 'General' : category.trim()),
-        description:
-            description != null ? Value(description) : const Value.absent(),
-        variantLabel: Value(resolvedVariantLabel),
-        price: Value(price),
-        stockCount: Value(totalStock),
-        isSynced: const Value(false),
-      ),
-    );
+    final resolvedZones = isCustomizable
+        ? (customizationZones ?? const <CustomizationZoneSpec>[])
+        : const <CustomizationZoneSpec>[];
 
-    final companions = [
-      for (final v in resolvedVariants)
-        ProductVariantsCompanion.insert(
-          id: v.id ??
-              'var_${productId}_${v.optionValue.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}_${++_idSequence}',
-          productId: productId,
-          optionValue: v.optionValue,
-          stockCount: v.stockCount,
-          minThreshold: Value(v.minThreshold),
-          sku: _resolveVariantSku(productId, v.optionValue, v.sku),
+    await db.transaction(() async {
+      await db.upsertProduct(
+        ProductsTableCompanion(
+          id: Value(productId),
+          storeId: Value(storeId),
+          title: Value(title),
+          category: Value(category.trim().isEmpty ? 'General' : category.trim()),
+          description:
+              description != null ? Value(description) : const Value.absent(),
+          variantLabel: Value(resolvedVariantLabel),
+          price: Value(price),
+          stockCount: Value(totalStock),
+          isCustomizable: Value(isCustomizable && resolvedZones.isNotEmpty),
+          isSynced: const Value(false),
         ),
-    ];
+      );
 
-    await db.replaceProductVariants(
-      productId: productId,
-      variants: companions,
-    );
+      final companions = [
+        for (final v in resolvedVariants)
+          ProductVariantsCompanion.insert(
+            id: v.id ??
+                'var_${productId}_${v.optionValue.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}_${++_idSequence}',
+            productId: productId,
+            optionValue: v.optionValue,
+            stockCount: v.stockCount,
+            minThreshold: Value(v.minThreshold),
+            sku: _resolveVariantSku(productId, v.optionValue, v.sku),
+          ),
+      ];
+
+      await db.replaceProductVariants(
+        productId: productId,
+        variants: companions,
+      );
+
+      await db.replaceCustomizationZones(
+        productId: productId,
+        zones: [
+          for (var i = 0; i < resolvedZones.length; i++)
+            CustomizationZoneSpec(
+              id: resolvedZones[i].id.isNotEmpty
+                  ? resolvedZones[i].id
+                  : 'zone_${productId}_${i}_${++_idSequence}',
+              zoneName: resolvedZones[i].zoneName,
+              helperText: resolvedZones[i].helperText,
+              previewImageUrl: resolvedZones[i].previewImageUrl,
+              displayOrder: i,
+              allowText: resolvedZones[i].allowText,
+              allowImage: resolvedZones[i].allowImage,
+              allowColor: resolvedZones[i].allowColor,
+              maxTextLength: resolvedZones[i].maxTextLength,
+              extraPrice: resolvedZones[i].extraPrice,
+              isRequired: resolvedZones[i].isRequired,
+            ).toCompanion(productId: productId),
+        ],
+      );
+    });
   }
 
   Future<void> saveCustomizationZones({
