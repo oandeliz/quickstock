@@ -491,7 +491,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         .map(
                           (cat) => DropdownMenuItem(
                             value: cat,
-                            child: Text(cat),
+                            child: Text(s.translateCategory(cat)),
                           ),
                         )
                         .toList(),
@@ -1960,9 +1960,11 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         final item = productsWithVariants[idx];
                         final product = item.product;
                         final media = mediaMap[product.id];
+                        final displayCategory =
+                            s.translateCategory(product.category);
                         final variantSummary = item.isSingleItem
-                            ? product.category
-                            : '${product.category} • ${item.variants.length} ${item.effectiveVariantLabel}';
+                            ? displayCategory
+                            : '$displayCategory • ${item.variants.length} ${item.effectiveVariantLabel}';
                         return ListTile(
                           leading: ProductMediaThumbnail(
                             mediaUrl: media?.mediaUrl,
@@ -2346,8 +2348,9 @@ class _AdminFullCatalogScreenState
                 separatorBuilder: (_, _) => const SizedBox(width: 8),
                 itemBuilder: (context, idx) {
                   final cat = categories[idx];
-                  final label =
-                      cat == 'All' ? s.tr(es: 'Todos', en: 'All') : cat;
+                  final label = cat == 'All'
+                      ? s.tr(es: 'Todos', en: 'All')
+                      : s.translateCategory(cat);
                   return ChoiceChip(
                     label: Text(label),
                     selected: _selectedCategory == cat,
@@ -2405,7 +2408,7 @@ class _AdminFullCatalogScreenState
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          '${product.category} • \$${product.price.toStringAsFixed(2)} • ${item.totalStock} ${s.tr(es: "en stock", en: "in stock")}',
+                                          '${s.translateCategory(product.category)} • \$${product.price.toStringAsFixed(2)} • ${item.totalStock} ${s.tr(es: "en stock", en: "in stock")}',
                                           style: TextStyle(
                                             color: theme
                                                 .colorScheme.onSurfaceVariant,

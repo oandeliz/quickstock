@@ -391,8 +391,8 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
                                       const SizedBox(height: 4),
                                       Text(
                                         selectedVariant != null
-                                            ? '${item.category} • ${selectedVariant.sku} • ${selectedVariant.optionValue}'
-                                            : '${item.category} • SKU: ${(item.id.length > 8 ? item.id.substring(0, 8) : item.id).toUpperCase()}',
+                                            ? '${s.translateCategory(item.category)} • ${selectedVariant.sku} • ${selectedVariant.optionValue}'
+                                            : '${s.translateCategory(item.category)} • SKU: ${(item.id.length > 8 ? item.id.substring(0, 8) : item.id).toUpperCase()}',
                                         style: const TextStyle(
                                           color: Colors.grey,
                                           fontSize: 12,

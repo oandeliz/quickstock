@@ -219,7 +219,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                     runSpacing: 6,
                     children: [
                       Chip(
-                        label: Text(product.category),
+                        label: Text(s.translateCategory(product.category)),
                         visualDensity: VisualDensity.compact,
                       ),
                       Chip(

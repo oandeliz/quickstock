@@ -81,6 +81,20 @@ class AppStrings {
     };
   }
 
+  /// Translates standard product category names when Spanish is active.
+  String translateCategory(String category) {
+    if (!isEs) return category;
+    return switch (category.trim().toLowerCase()) {
+      'general' => 'General',
+      'clothing' => 'Ropa',
+      'footwear' => 'Calzado',
+      'electronics' => 'Electrónica',
+      'accessories' => 'Accesorios',
+      'all' => 'Todos',
+      _ => category,
+    };
+  }
+
   /// Translates seeded chat channel titles when Spanish is active.
   String translateChannelTitle(String title) {
     if (!isEs) return title;
