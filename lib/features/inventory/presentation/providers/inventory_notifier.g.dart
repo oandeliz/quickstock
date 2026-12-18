@@ -61,7 +61,7 @@ final lowStockProductsProvider =
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef LowStockProductsRef = AutoDisposeProviderRef<List<ProductsTableData>>;
-String _$inventoryNotifierHash() => r'6514c7f71f82e4926c0f696a65bd1efb3052cb85';
+String _$inventoryNotifierHash() => r'5d04bb8da6c0f2b073e3e273c4fb7099cd2028f7';
 
 /// See also [InventoryNotifier].
 @ProviderFor(InventoryNotifier)
