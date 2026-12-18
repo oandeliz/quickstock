@@ -56,6 +56,7 @@ class _CartSheetState extends ConsumerState<CartSheet> {
               title: item.name,
               unitPrice: item.unitPrice,
               quantity: item.quantity,
+              customizationsJson: item.customizationsJson,
             ),
         ],
       );

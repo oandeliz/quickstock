@@ -9,6 +9,7 @@ class CartItem {
   final int quantity;
   final String? imageUrl;
   final String storeId;
+  final String? customizationsJson;
   final ProductsTableData? _productData;
 
   CartItem({
@@ -21,6 +22,7 @@ class CartItem {
     required this.quantity,
     this.imageUrl,
     this.storeId = 'store_default',
+    this.customizationsJson,
     ProductsTableData? product,
   })  : _productData = product,
         size = optionValue ?? size,
@@ -46,6 +48,7 @@ class CartItem {
         variantLabel: size != null ? 'Option' : null,
         price: unitPrice,
         stockCount: quantity,
+        isCustomizable: customizationsJson != null,
         isSynced: true,
         lastUpdated: DateTime.now(),
       );
@@ -61,6 +64,7 @@ class CartItem {
     int? quantity,
     String? imageUrl,
     String? storeId,
+    String? customizationsJson,
     ProductsTableData? product,
   }) {
     return CartItem(
@@ -72,6 +76,7 @@ class CartItem {
       quantity: quantity ?? this.quantity,
       imageUrl: imageUrl ?? this.imageUrl,
       storeId: storeId ?? this.storeId,
+      customizationsJson: customizationsJson ?? this.customizationsJson,
       product: product ?? _productData,
     );
   }

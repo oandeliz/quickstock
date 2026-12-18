@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:quickstock/core/database/app_database.dart';
+import 'package:quickstock/features/inventory/domain/customization_zone_spec.dart';
 import 'package:quickstock/core/providers/database_provider.dart';
 import 'package:quickstock/features/inventory/data/inventory_repository_impl.dart';
 import 'package:quickstock/features/inventory/domain/inventory_repository.dart';
@@ -282,6 +283,22 @@ class InventoryNotifier extends _$InventoryNotifier {
       variants: companions,
     );
   }
+
+  Future<void> saveCustomizationZones({
+    required String productId,
+    required List<CustomizationZoneSpec> zones,
+  }) {
+    final repository = ref.read(inventoryRepositoryProvider);
+    return repository.saveCustomizationZones(
+      productId: productId,
+      zones: zones,
+    );
+  }
+
+  Future<void> deleteCustomizationZone(String zoneId) {
+    final repository = ref.read(inventoryRepositoryProvider);
+    return repository.deleteCustomizationZone(zoneId);
+  }
 }
 
 @riverpod
@@ -350,6 +367,15 @@ final productVariantsByProductProvider =
   final repository = ref.watch(inventoryRepositoryProvider);
   return repository.watchVariantsForProduct(productId);
 });
+
+/// Streams customizable zones for a specific [productId].
+final customizationZonesForProductProvider =
+    StreamProvider.family<List<CustomizationZoneSpec>, String>(
+  (ref, productId) {
+    final repository = ref.watch(inventoryRepositoryProvider);
+    return repository.watchCustomizationZones(productId);
+  },
+);
 
 /// Streams similar products in the same [category], excluding [excludeProductId].
 final similarProductsProvider = StreamProvider.family<List<ProductWithVariants>,

@@ -1,4 +1,5 @@
 import 'package:quickstock/core/database/app_database.dart';
+import 'package:quickstock/features/inventory/domain/customization_zone_spec.dart';
 
 abstract class InventoryRepository {
   Stream<List<ProductsTableData>> watchProducts({String? storeId});
@@ -23,4 +24,11 @@ abstract class InventoryRepository {
     required String sku,
     int minThreshold = 5,
   });
+  Stream<List<CustomizationZoneSpec>> watchCustomizationZones(String productId);
+  Future<List<CustomizationZoneSpec>> getCustomizationZones(String productId);
+  Future<void> saveCustomizationZones({
+    required String productId,
+    required List<CustomizationZoneSpec> zones,
+  });
+  Future<void> deleteCustomizationZone(String zoneId);
 }

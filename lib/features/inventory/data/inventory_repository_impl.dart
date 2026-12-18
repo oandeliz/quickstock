@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:drift/drift.dart';
 import 'package:quickstock/core/database/app_database.dart';
+import 'package:quickstock/features/inventory/domain/customization_zone_spec.dart';
 import 'package:quickstock/features/inventory/domain/inventory_repository.dart';
 
 class InventoryRepositoryImpl implements InventoryRepository {
@@ -196,5 +197,40 @@ class InventoryRepositoryImpl implements InventoryRepository {
     } catch (e) {
       safePrint('Error updating stock on cloud: \$e');
     }
+  }
+
+  @override
+  Stream<List<CustomizationZoneSpec>> watchCustomizationZones(
+    String productId,
+  ) {
+    return _db
+        .watchCustomizationZones(productId)
+        .map((rows) => rows.map(CustomizationZoneSpec.fromDrift).toList());
+  }
+
+  @override
+  Future<List<CustomizationZoneSpec>> getCustomizationZones(
+    String productId,
+  ) async {
+    final rows = await _db.getCustomizationZones(productId);
+    return rows.map(CustomizationZoneSpec.fromDrift).toList();
+  }
+
+  @override
+  Future<void> saveCustomizationZones({
+    required String productId,
+    required List<CustomizationZoneSpec> zones,
+  }) {
+    return _db.replaceCustomizationZones(
+      productId: productId,
+      zones: [
+        for (final zone in zones) zone.toCompanion(productId: productId),
+      ],
+    );
+  }
+
+  @override
+  Future<void> deleteCustomizationZone(String zoneId) {
+    return _db.deleteCustomizationZone(zoneId);
   }
 }
