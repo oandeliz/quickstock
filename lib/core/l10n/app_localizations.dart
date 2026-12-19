@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quickstock/core/auth/data/role_storage.dart';
 
 enum AppLanguage {
   es('ES', 'Español (Latinoamérica)'),
@@ -13,22 +14,41 @@ enum AppLanguage {
 }
 
 class AppLanguageNotifier extends Notifier<AppLanguage> {
+  static const String _prefKey = 'language';
+  bool _hasUserOverridden = false;
+
   @override
   AppLanguage build() {
     final isTestBinding = WidgetsBinding.instance.runtimeType
         .toString()
         .contains('TestWidgetsFlutterBinding');
+    if (!isTestBinding) {
+      _hydrateSavedLanguage();
+    }
     // Default to Spanish (Latin America) in live app runs;
     // default to English under TestWidgetsFlutterBinding unless toggled/overridden.
     return isTestBinding ? AppLanguage.en : AppLanguage.es;
   }
 
+  Future<void> _hydrateSavedLanguage() async {
+    final saved = await readUserPref(_prefKey);
+    if (_hasUserOverridden || saved == null) return;
+    if (saved == 'en') {
+      state = AppLanguage.en;
+    } else if (saved == 'es') {
+      state = AppLanguage.es;
+    }
+  }
+
   void setLanguage(AppLanguage language) {
+    _hasUserOverridden = true;
     state = language;
+    writeUserPref(_prefKey, language.name);
   }
 
   void toggleLanguage() {
-    state = state == AppLanguage.es ? AppLanguage.en : AppLanguage.es;
+    final next = state == AppLanguage.es ? AppLanguage.en : AppLanguage.es;
+    setLanguage(next);
   }
 }
 
