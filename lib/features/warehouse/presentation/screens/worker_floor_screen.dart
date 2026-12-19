@@ -196,7 +196,7 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
     final s = ref.watch(appStringsProvider);
 
     return Scaffold(
-      backgroundColor: Colors.grey.shade100,
+      backgroundColor: theme.colorScheme.surfaceContainerLowest,
       appBar: AppBar(
         title: Text(
           s.tr(es: 'Operaciones de Almacén', en: 'Warehouse Operations'),
@@ -295,7 +295,7 @@ class _WorkerFloorScreenState extends ConsumerState<WorkerFloorScreen>
       children: [
         Container(
           padding: const EdgeInsets.all(12),
-          color: Colors.white,
+          color: theme.colorScheme.surface,
           child: SearchBar(
             hintText: s.tr(
               es: 'Escanear o buscar SKU, código, nombre...',

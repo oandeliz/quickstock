@@ -4,6 +4,7 @@ import 'package:quickstock/core/auth/data/auth_repository.dart';
 import 'package:quickstock/core/auth/domain/user_role.dart';
 import 'package:quickstock/core/l10n/app_localizations.dart';
 import 'package:quickstock/core/l10n/language_toggle_button.dart';
+import 'package:quickstock/core/theme/theme_provider.dart';
 import 'package:quickstock/features/settings/presentation/providers/store_profile_provider.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -661,6 +662,72 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ),
                           ],
                         ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Section 3.5: Appearance / Dark Mode
+                    Card(
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              s.tr(es: 'Apariencia', en: 'Appearance'),
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            SegmentedButton<ThemeMode>(
+                              segments: [
+                                ButtonSegment<ThemeMode>(
+                                  value: ThemeMode.system,
+                                  icon: const Icon(
+                                    Icons.brightness_auto_outlined,
+                                    size: 18,
+                                  ),
+                                  label: Text(
+                                    s.tr(es: 'Sistema', en: 'System'),
+                                  ),
+                                ),
+                                ButtonSegment<ThemeMode>(
+                                  value: ThemeMode.light,
+                                  icon: const Icon(
+                                    Icons.light_mode_outlined,
+                                    size: 18,
+                                  ),
+                                  label: Text(s.tr(es: 'Claro', en: 'Light')),
+                                ),
+                                ButtonSegment<ThemeMode>(
+                                  value: ThemeMode.dark,
+                                  icon: const Icon(
+                                    Icons.dark_mode_outlined,
+                                    size: 18,
+                                  ),
+                                  label: Text(s.tr(es: 'Oscuro', en: 'Dark')),
+                                ),
+                              ],
+                              selected: {ref.watch(themeModeProvider)},
+                              onSelectionChanged: (selection) {
+                                if (selection.isNotEmpty) {
+                                  ref
+                                      .read(themeModeProvider.notifier)
+                                      .setThemeMode(selection.first);
+                                }
+                              },
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(height: 28),
