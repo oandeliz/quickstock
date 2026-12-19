@@ -48,6 +48,7 @@ dependencies:
   qr_flutter: ^4.1.0
   drift_flutter: ^0.2.7
   image_picker: ^1.1.2
+  flutter_native_splash: ^2.4.7
 
 dev_dependencies:
   flutter_test:
@@ -73,6 +74,9 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - assets/images/splash_logo.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:
@@ -104,3 +108,14 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+flutter_native_splash:
+  color: "#311B92"
+  color_dark: "#1E1148"
+  image: assets/images/splash_logo.png
+  android_12:
+    color: "#311B92"
+    color_dark: "#1E1148"
+    icon_background_color: "#311B92"
+    icon_background_color_dark: "#1E1148"
+    image: assets/images/splash_logo.png
