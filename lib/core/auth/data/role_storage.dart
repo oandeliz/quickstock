@@ -1,10 +1,12 @@
 import 'dart:convert';
 
 import 'role_storage_stub.dart'
-    if (dart.library.io) 'role_storage_io.dart' as impl;
+    if (dart.library.io) 'role_storage_io.dart'
+    if (dart.library.js_interop) 'role_storage_web.dart' as impl;
 
 export 'role_storage_stub.dart'
-    if (dart.library.io) 'role_storage_io.dart';
+    if (dart.library.io) 'role_storage_io.dart'
+    if (dart.library.js_interop) 'role_storage_web.dart';
 
 Future<String?> readUserPref(String key) async {
   final raw = await impl.readUserPrefsJson();

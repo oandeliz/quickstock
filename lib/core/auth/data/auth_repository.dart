@@ -4,8 +4,10 @@ import 'package:amplify_auth_cognito/amplify_auth_cognito.dart';
 import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quickstock/amplify_outputs.dart';
 
 import '../domain/user_role.dart';
+import 'cognito_web_client.dart';
 import 'role_storage.dart';
 
 class AuthRepository {
@@ -16,6 +18,27 @@ class AuthRepository {
   static final Set<UserRole> _assignedRoles = <UserRole>{UserRole.customer};
   static final Map<String, ({Set<UserRole> roles, UserRole activeRole})>
       _savedRolesByUser = {};
+  static final CognitoWebClient _webClient = _createWebClient();
+
+  static CognitoWebClient _createWebClient() {
+    try {
+      final decoded = jsonDecode(amplifyConfig) as Map<String, dynamic>;
+      final auth = decoded['auth'] as Map<String, dynamic>;
+      return CognitoWebClient(
+        region: auth['aws_region'] as String,
+        userPoolId: auth['user_pool_id'] as String,
+        clientId: auth['user_pool_client_id'] as String,
+      );
+    } catch (_) {
+      return CognitoWebClient(
+        region: 'us-east-1',
+        userPoolId: 'us-east-1_s959Tc5CR',
+        clientId: '3htsmot48b56p36lnvtvc7n1in',
+      );
+    }
+  }
+
+  static Future<String?> getWebIdToken() => _webClient.getValidIdToken();
 
   const AuthRepository();
 
@@ -132,6 +155,7 @@ class AuthRepository {
     _assignedRoles.add(role);
     _localVerifiedRole = role;
     await _persistCurrentUserRoles();
+    await _syncRoleAttributeToCognito(role);
   }
 
   Future<void> removeRole(UserRole role) async {
@@ -149,9 +173,35 @@ class AuthRepository {
     }
     _localVerifiedRole = role;
     await _persistCurrentUserRoles();
+    if (role != UserRole.guest) {
+      await _syncRoleAttributeToCognito(role);
+    }
+  }
+
+  Future<void> _syncRoleAttributeToCognito(UserRole role) async {
+    try {
+      await updateUserAttributes({'custom:role': role.name});
+    } catch (_) {
+      // Non-fatal if offline or custom:role is not yet in User Pool schema
+    }
   }
 
   Future<AuthUser?> getCurrentUser() async {
+    if (kIsWeb) {
+      await _webClient.restoreSession();
+      if (_webClient.isSignedIn) {
+        final claims = _webClient.currentTokens!.claims;
+        final sub = claims['sub']?.toString() ?? 'web_user';
+        final email =
+            claims['email']?.toString() ?? _activeUserKey ?? 'web_user';
+        return AuthUser(
+          userId: sub,
+          username: email,
+          signInDetails: CognitoSignInDetailsApiBased(username: email),
+        );
+      }
+      return null;
+    }
     try {
       if (!Amplify.isConfigured) return null;
       return await Amplify.Auth.getCurrentUser();
@@ -167,6 +217,12 @@ class AuthRepository {
     final customRole = customClaims?['custom:role']?.toString().trim().toLowerCase();
     if (customRole == 'admin' || customRole == 'store_owner') {
       return UserRole.admin;
+    }
+    if (customRole != null && customRole.isNotEmpty) {
+      final matched = UserRole.values.where((r) => r.name == customRole);
+      if (matched.isNotEmpty) {
+        return matched.first;
+      }
     }
     if (groups.isEmpty && _localVerifiedRole != null) {
       return _localVerifiedRole!;
@@ -195,7 +251,102 @@ class AuthRepository {
     };
   }
 
+  Future<Map<String, String>> fetchUserAttributes() async {
+    if (kIsWeb) {
+      await _webClient.restoreSession();
+      if (!_webClient.isSignedIn) return const {};
+      try {
+        return await _webClient.getUserAttributes();
+      } catch (_) {
+        final claims = _webClient.currentTokens?.claims ?? const {};
+        return {
+          for (final entry in claims.entries)
+            if (entry.value != null) entry.key: entry.value.toString(),
+        };
+      }
+    }
+    if (!Amplify.isConfigured) return const {};
+    final attrs = await Amplify.Auth.fetchUserAttributes();
+    return {
+      for (final attr in attrs) attr.userAttributeKey.key: attr.value,
+    };
+  }
+
+  Future<void> updateUserAttributes(Map<String, String> attributes) async {
+    if (attributes.isEmpty) return;
+    if (kIsWeb) {
+      await _webClient.restoreSession();
+      if (!_webClient.isSignedIn) return;
+      await _webClient.updateUserAttributes(attributes);
+      return;
+    }
+    if (!Amplify.isConfigured) return;
+    final list = [
+      for (final entry in attributes.entries)
+        AuthUserAttribute(
+          userAttributeKey: _resolveAttributeKey(entry.key),
+          value: entry.value,
+        ),
+    ];
+    await Amplify.Auth.updateUserAttributes(attributes: list);
+  }
+
+  static AuthUserAttributeKey _resolveAttributeKey(String key) {
+    return switch (key.toLowerCase()) {
+      'name' => AuthUserAttributeKey.name,
+      'email' => AuthUserAttributeKey.email,
+      'address' => AuthUserAttributeKey.address,
+      'nickname' => AuthUserAttributeKey.nickname,
+      'phone_number' => AuthUserAttributeKey.phoneNumber,
+      _ => CognitoUserAttributeKey.custom(
+          key.startsWith('custom:') ? key.substring(7) : key,
+        ),
+    };
+  }
+
   Future<UserRole> getCurrentUserRole() async {
+    if (kIsWeb) {
+      await _webClient.restoreSession();
+      if (_webClient.isSignedIn) {
+        final claims = _webClient.currentTokens!.claims;
+        final email = claims['email']?.toString().trim().toLowerCase();
+        if (email != null && email.isNotEmpty && _activeUserKey == null) {
+          _activeUserKey = email;
+          await _restoreRolesForUser(email);
+        }
+        if (_localVerifiedRole != null) {
+          return _localVerifiedRole!;
+        }
+        final rawGroups = claims['cognito:groups'];
+        final groups = rawGroups is List
+            ? rawGroups.map((e) => e.toString()).toList()
+            : (rawGroups is String ? [rawGroups] : <String>[]);
+        final resolved = resolveRoleFromGroups(groups, customClaims: claims);
+        if (resolved != UserRole.customer || groups.isNotEmpty) {
+          _assignedRoles.add(resolved);
+          _localVerifiedRole = resolved;
+          return resolved;
+        }
+        try {
+          final attrs = await fetchUserAttributes();
+          final attrRole = attrs['custom:role']?.trim().toLowerCase();
+          if (attrRole != null && attrRole.isNotEmpty) {
+            final parsed = attrRole == 'store_owner'
+                ? UserRole.admin
+                : UserRole.values
+                    .where((r) => r.name == attrRole)
+                    .firstOrNull;
+            if (parsed != null && parsed != UserRole.guest) {
+              _assignedRoles.add(parsed);
+              _localVerifiedRole = parsed;
+              return parsed;
+            }
+          }
+        } catch (_) {}
+        return resolved;
+      }
+      return _localVerifiedRole ?? UserRole.guest;
+    }
     try {
       if (!Amplify.isConfigured) {
         return _localVerifiedRole ?? UserRole.guest;
@@ -271,6 +422,10 @@ class AuthRepository {
     if (_storeOwnerEmails.contains(normalizedEmail)) {
       _assignedRoles.add(UserRole.admin);
       _localVerifiedRole = UserRole.admin;
+    }
+
+    if (kIsWeb) {
+      return await _webClient.signIn(email, password);
     }
 
     try {
@@ -390,6 +545,10 @@ class AuthRepository {
   }
 
   Future<void> confirmSignInWithNewPassword(String newPassword) async {
+    if (kIsWeb) {
+      await _webClient.confirmNewPassword(newPassword);
+      return;
+    }
     await Amplify.Auth.confirmSignIn(
       confirmationValue: newPassword,
     );
@@ -406,7 +565,9 @@ class AuthRepository {
     _assignedRoles
       ..clear()
       ..add(UserRole.customer);
-    if (Amplify.isConfigured) {
+    if (kIsWeb) {
+      await _webClient.signOut();
+    } else if (Amplify.isConfigured) {
       await Amplify.Auth.signOut();
     }
   }

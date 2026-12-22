@@ -69,6 +69,11 @@ class _EmailConfirmationScreenState
               password: widget.password,
               isStoreOwner: widget.isStoreOwner,
             );
+        if ((widget.storeName != null && widget.storeName!.trim().isNotEmpty) ||
+            (widget.businessAddress != null &&
+                widget.businessAddress!.trim().isNotEmpty)) {
+          await ref.read(storeProfileProvider.notifier).pushToCognito();
+        }
         await ref
             .read(storeProfileProvider.notifier)
             .syncFromCognito(fallbackEmail: widget.email);

@@ -49,6 +49,8 @@ dependencies:
   drift_flutter: ^0.2.7
   image_picker: ^1.1.2
   flutter_native_splash: ^2.4.7
+  crypto: ^3.0.3
+  http: ^1.2.0
 
 dev_dependencies:
   flutter_test:
