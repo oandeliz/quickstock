@@ -1,5 +1,7 @@
 import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quickstock/core/api/cloud_graphql_client.dart';
+import 'package:quickstock/core/auth/data/auth_repository.dart';
 
 class StoreProfileState {
   final String ownerName;
@@ -53,9 +55,16 @@ class StoreProfileState {
 
 class StoreProfileNotifier extends Notifier<StoreProfileState> {
   static StoreProfileState _persistedCache = const StoreProfileState();
+  static bool _hasSyncedCloud = false;
 
   @override
-  StoreProfileState build() => _persistedCache;
+  StoreProfileState build() {
+    if (!_hasSyncedCloud) {
+      _hasSyncedCloud = true;
+      Future.microtask(syncStoreProfileFromCloud);
+    }
+    return _persistedCache;
+  }
 
   void updateProfile({
     String? ownerName,
@@ -96,19 +105,18 @@ class StoreProfileNotifier extends Notifier<StoreProfileState> {
     if (fallbackEmail != null && fallbackEmail.trim().isNotEmpty) {
       updateProfile(ownerEmail: fallbackEmail.trim());
     }
-    if (!Amplify.isConfigured) return;
-
     try {
-      final attributes = await Amplify.Auth.fetchUserAttributes();
+      final attributes =
+          await ref.read(authRepositoryProvider).fetchUserAttributes();
       String? cognitoName;
       String? cognitoEmail = fallbackEmail;
       String? cognitoAddress;
       String? cognitoStoreName;
       String? cognitoPhone;
 
-      for (final attr in attributes) {
-        final key = attr.userAttributeKey.key.toLowerCase();
-        final val = attr.value.trim();
+      for (final entry in attributes.entries) {
+        final key = entry.key.toLowerCase();
+        final val = entry.value.trim();
         if (val.isEmpty) continue;
 
         if (key == 'name') {
@@ -136,34 +144,116 @@ class StoreProfileNotifier extends Notifier<StoreProfileState> {
     } catch (_) {
       // Ignore if offline or attributes unavailable
     }
+
+    await syncStoreProfileFromCloud();
   }
 
-  /// Pushes updated profile fields to AWS Cognito when signed in.
-  Future<void> pushToCognito() async {
+  /// Fetches the shared [StoreProfile] record from AppSync so Web and Mobile
+  /// display the same store name, tagline, address, and contact info.
+  Future<void> syncStoreProfileFromCloud() async {
     if (!Amplify.isConfigured) return;
     try {
-      final attrs = <AuthUserAttribute>[
-        if (state.ownerName.isNotEmpty)
-          AuthUserAttribute(
-            userAttributeKey: AuthUserAttributeKey.name,
-            value: state.ownerName,
-          ),
-        if (state.businessAddress.isNotEmpty)
-          AuthUserAttribute(
-            userAttributeKey: AuthUserAttributeKey.address,
-            value: state.businessAddress,
-          ),
-        if (state.storeName.isNotEmpty)
-          AuthUserAttribute(
-            userAttributeKey: AuthUserAttributeKey.nickname,
-            value: state.storeName,
-          ),
-      ];
+      const query = '''
+        query ListStoreProfiles {
+          listStoreProfiles {
+            items {
+              id
+              ownerEmail
+              ownerName
+              ownerPhone
+              storeName
+              storeTagline
+              businessAddress
+              currencySymbol
+            }
+          }
+        }
+      ''';
+      final data = await CloudGraphQLClient.query(document: query);
+      if (data == null) return;
+      final items =
+          data['listStoreProfiles']?['items'] as List<dynamic>? ?? const [];
+      if (items.isEmpty) return;
+
+      final match = items.cast<Map<String, dynamic>>().firstWhere(
+            (e) => e['id'] == 'store_default',
+            orElse: () => items.first as Map<String, dynamic>,
+          );
+
+      updateProfile(
+        ownerName: match['ownerName'] as String?,
+        ownerEmail: match['ownerEmail'] as String?,
+        ownerPhone: match['ownerPhone'] as String?,
+        storeName: match['storeName'] as String?,
+        storeTagline: match['storeTagline'] as String?,
+        businessAddress: match['businessAddress'] as String?,
+        currencySymbol: match['currencySymbol'] as String?,
+      );
+    } catch (e) {
+      safePrint('Error syncing store profile from cloud: $e');
+    }
+  }
+
+  /// Pushes updated profile fields to AWS Cognito and AppSync when signed in.
+  Future<void> pushToCognito() async {
+    try {
+      final attrs = <String, String>{
+        if (state.ownerName.isNotEmpty) 'name': state.ownerName,
+        if (state.businessAddress.isNotEmpty) 'address': state.businessAddress,
+        if (state.storeName.isNotEmpty) 'nickname': state.storeName,
+      };
       if (attrs.isNotEmpty) {
-        await Amplify.Auth.updateUserAttributes(attributes: attrs);
+        await ref.read(authRepositoryProvider).updateUserAttributes(attrs);
       }
     } catch (_) {
       // Non-fatal if Cognito schema restricts certain standard attributes
+    }
+
+    await _pushStoreProfileToCloud();
+  }
+
+  Future<void> _pushStoreProfileToCloud() async {
+    if (state.ownerEmail.trim().isEmpty) return;
+    try {
+      final input = <String, dynamic>{
+        'id': 'store_default',
+        'ownerEmail': state.ownerEmail,
+        if (state.ownerName.isNotEmpty) 'ownerName': state.ownerName,
+        if (state.ownerPhone.isNotEmpty) 'ownerPhone': state.ownerPhone,
+        if (state.storeName.isNotEmpty) 'storeName': state.storeName,
+        if (state.storeTagline.isNotEmpty) 'storeTagline': state.storeTagline,
+        if (state.businessAddress.isNotEmpty)
+          'businessAddress': state.businessAddress,
+        'currencySymbol': state.currencySymbol,
+      };
+
+      const updateMutation = '''
+        mutation UpdateStoreProfile(\$input: UpdateStoreProfileInput!) {
+          updateStoreProfile(input: \$input) {
+            id
+          }
+        }
+      ''';
+      final updated = await CloudGraphQLClient.mutate(
+        document: updateMutation,
+        variables: {'input': input},
+      );
+
+      if (updated == null) {
+        const createMutation = '''
+          mutation CreateStoreProfile(\$input: CreateStoreProfileInput!) {
+            createStoreProfile(input: \$input) {
+              id
+            }
+          }
+        ''';
+        await CloudGraphQLClient.mutate(
+          document: createMutation,
+          variables: {'input': input},
+        );
+      }
+    } catch (e) {
+      safePrint('Error pushing store profile to cloud: $e');
     }
   }
 }

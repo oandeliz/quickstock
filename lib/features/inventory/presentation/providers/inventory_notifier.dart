@@ -1,5 +1,7 @@
+import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:drift/drift.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:quickstock/core/api/cloud_graphql_client.dart';
 import 'package:quickstock/core/database/app_database.dart';
 import 'package:quickstock/features/inventory/domain/customization_zone_spec.dart';
 import 'package:quickstock/core/providers/database_provider.dart';
@@ -33,10 +35,15 @@ InventoryRepository inventoryRepository(InventoryRepositoryRef ref) {
 @riverpod
 class InventoryNotifier extends _$InventoryNotifier {
   static int _idSequence = 0;
+  static bool _hasTriggeredInitialSync = false;
 
   @override
   Stream<List<ProductsTableData>> build() {
     final db = ref.watch(appDatabaseProvider);
+    if (!_hasTriggeredInitialSync) {
+      _hasTriggeredInitialSync = true;
+      Future.microtask(syncFromCloud);
+    }
     return db.watchAllProducts();
   }
 
@@ -164,6 +171,9 @@ class InventoryNotifier extends _$InventoryNotifier {
         ? (customizationZones ?? const <CustomizationZoneSpec>[])
         : const <CustomizationZoneSpec>[];
 
+    final List<({String id, String optionValue, int stockCount, int minThreshold, String sku})>
+        createdVariants = [];
+
     await db.transaction(() async {
       await db.into(db.productsTable).insertOnConflictUpdate(
             ProductsTableCompanion.insert(
@@ -188,6 +198,15 @@ class InventoryNotifier extends _$InventoryNotifier {
       for (final variant in resolvedVariants) {
         final variantId = variant.id ??
             'var_${uniqueId}_${variant.optionValue.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}_${++_idSequence}';
+        final resolvedSku =
+            _resolveVariantSku(uniqueId, variant.optionValue, variant.sku);
+        createdVariants.add((
+          id: variantId,
+          optionValue: variant.optionValue,
+          stockCount: variant.stockCount,
+          minThreshold: variant.minThreshold,
+          sku: resolvedSku,
+        ));
         await db.upsertProductVariant(
           ProductVariantsCompanion.insert(
             id: variantId,
@@ -195,7 +214,7 @@ class InventoryNotifier extends _$InventoryNotifier {
             optionValue: variant.optionValue,
             stockCount: variant.stockCount,
             minThreshold: Value(variant.minThreshold),
-            sku: _resolveVariantSku(uniqueId, variant.optionValue, variant.sku),
+            sku: resolvedSku,
           ),
         );
       }
@@ -224,6 +243,88 @@ class InventoryNotifier extends _$InventoryNotifier {
         );
       }
     });
+
+    if (Amplify.isConfigured) {
+      await _pushProductToCloud(
+        id: uniqueId,
+        storeId: storeId,
+        title: title,
+        category: category.trim().isEmpty ? 'General' : category.trim(),
+        description: description,
+        variantLabel: resolvedVariantLabel,
+        price: price,
+        stockCount: initialTotalStock,
+        isCustomizable: isCustomizable && resolvedZones.isNotEmpty,
+        variants: createdVariants,
+      );
+    }
+  }
+
+  Future<void> _pushProductToCloud({
+    required String id,
+    required String storeId,
+    required String title,
+    required String category,
+    String? description,
+    String? variantLabel,
+    required double price,
+    required int stockCount,
+    required bool isCustomizable,
+    required List<({String id, String optionValue, int stockCount, int minThreshold, String sku})>
+        variants,
+  }) async {
+    try {
+      const createProductMutation = '''
+        mutation CreateProduct(\$input: CreateProductInput!) {
+          createProduct(input: \$input) {
+            id
+          }
+        }
+      ''';
+      final created = await CloudGraphQLClient.mutate(
+        document: createProductMutation,
+        variables: {
+          'input': {
+            'id': id,
+            'storeId': storeId,
+            'title': title,
+            'category': category,
+            'description': ?description,
+            'variantLabel': ?variantLabel,
+            'price': price,
+            'stockCount': stockCount,
+            'isCustomizable': isCustomizable,
+          },
+        },
+      );
+
+      if (created == null) return;
+
+      const createVariantMutation = '''
+        mutation CreateProductVariant(\$input: CreateProductVariantInput!) {
+          createProductVariant(input: \$input) {
+            id
+          }
+        }
+      ''';
+      for (final v in variants) {
+        await CloudGraphQLClient.mutate(
+          document: createVariantMutation,
+          variables: {
+            'input': {
+              'id': v.id,
+              'productId': id,
+              'optionValue': v.optionValue,
+              'stockCount': v.stockCount,
+              'minThreshold': v.minThreshold,
+              'sku': v.sku,
+            },
+          },
+        );
+      }
+    } catch (e) {
+      safePrint('Error pushing product to cloud: $e');
+    }
   }
 
   String _resolveVariantSku(

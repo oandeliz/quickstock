@@ -1,6 +1,6 @@
-import 'dart:convert';
 import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:drift/drift.dart';
+import 'package:quickstock/core/api/cloud_graphql_client.dart';
 import 'package:quickstock/core/database/app_database.dart';
 import 'package:quickstock/features/inventory/domain/customization_zone_spec.dart';
 import 'package:quickstock/features/inventory/domain/inventory_repository.dart';
@@ -50,6 +50,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
 
   @override
   Future<void> syncProductsFromCloud() async {
+    if (!Amplify.isConfigured) return;
     try {
       const graphQLDocument = '''
         query ListProducts {
@@ -63,22 +64,49 @@ class InventoryRepositoryImpl implements InventoryRepository {
               variantLabel
               price
               stockCount
+              isCustomizable
+              variants {
+                items {
+                  id
+                  productId
+                  optionValue
+                  stockCount
+                  minThreshold
+                  sku
+                }
+              }
+              customizationZones {
+                items {
+                  id
+                  productId
+                  zoneName
+                  helperText
+                  previewImageUrl
+                  displayOrder
+                  allowText
+                  allowImage
+                  allowColor
+                  maxTextLength
+                  extraPrice
+                  isRequired
+                }
+              }
             }
           }
         }
       ''';
 
-      final request = GraphQLRequest<String>(document: graphQLDocument);
-      final response = await Amplify.API.query(request: request).response;
+      final data = await CloudGraphQLClient.query(document: graphQLDocument);
 
-      if (response.data != null) {
-        final Map<String, dynamic> data = jsonDecode(response.data!);
+      if (data != null) {
         final items = data['listProducts']?['items'] as List<dynamic>?;
 
         if (items != null) {
-          for (final item in items) {
+          for (final rawItem in items) {
+            final item = rawItem as Map<String, dynamic>;
+            final productId = item['id'] as String;
             final product = ProductsTableCompanion(
-              id: Value(item['id'] as String),
+              id: Value(productId),
               storeId: Value((item['storeId'] as String?) ?? 'store_default'),
               title: Value(item['title'] as String),
               category: Value((item['category'] as String?) ?? 'General'),
@@ -86,20 +114,80 @@ class InventoryRepositoryImpl implements InventoryRepository {
               variantLabel: Value(item['variantLabel'] as String?),
               price: Value((item['price'] as num).toDouble()),
               stockCount: Value(item['stockCount'] as int),
+              isCustomizable:
+                  Value((item['isCustomizable'] as bool?) ?? false),
               isSynced: const Value(true),
             );
             await _db.upsertProduct(product);
+
+            final variantItems =
+                item['variants']?['items'] as List<dynamic>? ?? const [];
+            for (final rawVar in variantItems) {
+              final v = rawVar as Map<String, dynamic>;
+              await _db.upsertProductVariant(
+                ProductVariantsCompanion.insert(
+                  id: v['id'] as String,
+                  productId: productId,
+                  optionValue: v['optionValue'] as String,
+                  stockCount: v['stockCount'] as int,
+                  minThreshold: Value((v['minThreshold'] as int?) ?? 5),
+                  sku: v['sku'] as String,
+                ),
+              );
+            }
+
+            final zoneItems =
+                item['customizationZones']?['items'] as List<dynamic>? ??
+                    const [];
+            if (zoneItems.isNotEmpty) {
+              await _db.replaceCustomizationZones(
+                productId: productId,
+                zones: [
+                  for (final rawZone in zoneItems)
+                    CustomizationZoneSpec(
+                      id: (rawZone as Map<String, dynamic>)['id'] as String,
+                      zoneName: rawZone['zoneName'] as String,
+                      helperText: rawZone['helperText'] as String?,
+                      previewImageUrl: rawZone['previewImageUrl'] as String?,
+                      displayOrder: (rawZone['displayOrder'] as int?) ?? 0,
+                      allowText: (rawZone['allowText'] as bool?) ?? true,
+                      allowImage: (rawZone['allowImage'] as bool?) ?? false,
+                      allowColor: (rawZone['allowColor'] as bool?) ?? false,
+                      maxTextLength: rawZone['maxTextLength'] as int?,
+                      extraPrice:
+                          ((rawZone['extraPrice'] as num?) ?? 0.0).toDouble(),
+                      isRequired: (rawZone['isRequired'] as bool?) ?? false,
+                    ).toCompanion(productId: productId),
+                ],
+              );
+            }
           }
         }
       }
     } catch (e) {
-      safePrint('Error syncing products: \$e');
+      safePrint('Error syncing products: $e');
     }
   }
 
   @override
   Future<void> updateVariantStock(String variantId, int newCount) async {
     await _db.updateVariantStock(variantId, newCount);
+    if (!Amplify.isConfigured) return;
+    try {
+      const mutation = '''
+        mutation UpdateProductVariant(\$id: ID!, \$stockCount: Int!) {
+          updateProductVariant(input: {id: \$id, stockCount: \$stockCount}) {
+            id
+          }
+        }
+      ''';
+      await CloudGraphQLClient.mutate(
+        document: mutation,
+        variables: {'id': variantId, 'stockCount': newCount},
+      );
+    } catch (e) {
+      safePrint('Error syncing variant stock: $e');
+    }
   }
 
   @override
@@ -110,6 +198,22 @@ class InventoryRepositoryImpl implements InventoryRepository {
   @override
   Future<void> deleteProduct(String productId) async {
     await _db.deleteProduct(productId);
+    if (!Amplify.isConfigured) return;
+    try {
+      const mutation = '''
+        mutation DeleteProduct(\$id: ID!) {
+          deleteProduct(input: {id: \$id}) {
+            id
+          }
+        }
+      ''';
+      await CloudGraphQLClient.mutate(
+        document: mutation,
+        variables: {'id': productId},
+      );
+    } catch (e) {
+      safePrint('Error deleting product on cloud: $e');
+    }
   }
 
   @override
@@ -175,7 +279,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
         }
       ''';
 
-      final request = GraphQLRequest<String>(
+      final res = await CloudGraphQLClient.mutate(
         document: mutationDocument,
         variables: {
           'id': productId,
@@ -183,17 +287,17 @@ class InventoryRepositoryImpl implements InventoryRepository {
         },
       );
 
-      await Amplify.API.mutate(request: request).response;
-
-      // If successful, toggle isSynced = true
-      await _db.upsertProduct(
-        productData
-            .copyWith(
-              stockCount: targetCount,
-              isSynced: true,
-            )
-            .toCompanion(false),
-      );
+      if (res != null) {
+        // If successful, toggle isSynced = true
+        await _db.upsertProduct(
+          productData
+              .copyWith(
+                stockCount: targetCount,
+                isSynced: true,
+              )
+              .toCompanion(false),
+        );
+      }
     } catch (e) {
       safePrint('Error updating stock on cloud: \$e');
     }

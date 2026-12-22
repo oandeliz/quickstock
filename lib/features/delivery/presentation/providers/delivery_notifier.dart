@@ -1,4 +1,7 @@
+import 'package:amplify_flutter/amplify_flutter.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:quickstock/core/api/cloud_graphql_client.dart';
+import 'package:quickstock/core/database/tables/orders_table.dart';
 import 'package:quickstock/core/providers/database_provider.dart';
 
 part 'delivery_notifier.g.dart';
@@ -21,6 +24,26 @@ class DeliveryNotifier extends _$DeliveryNotifier {
         
       if (order.deliveryToken == scannedToken.trim()) {
         await db.confirmDelivery(orderId, scannedToken);
+        if (Amplify.isConfigured) {
+          try {
+            const mutation = '''
+              mutation UpdateOrder(\$id: ID!, \$status: String!) {
+                updateOrder(input: {id: \$id, status: \$status}) {
+                  id
+                }
+              }
+            ''';
+            await CloudGraphQLClient.mutate(
+              document: mutation,
+              variables: {
+                'id': orderId,
+                'status': OrderStatus.delivered.name,
+              },
+            );
+          } catch (e) {
+            safePrint('Error syncing order delivery to cloud: $e');
+          }
+        }
         state = const AsyncData(null);
         return true;
       } else {
