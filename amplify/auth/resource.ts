@@ -8,4 +8,26 @@ export const auth = defineAuth({
   loginWith: {
     email: true,
   },
+  userAttributes: {
+    fullname: {
+      mutable: true,
+      required: false,
+    },
+    address: {
+      mutable: true,
+      required: false,
+    },
+    nickname: {
+      mutable: true,
+      required: false,
+    },
+    'custom:role': {
+      dataType: 'String',
+      mutable: true,
+    },
+    'custom:store_name': {
+      dataType: 'String',
+      mutable: true,
+    },
+  },
 });
