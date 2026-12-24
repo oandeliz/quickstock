@@ -50,11 +50,15 @@ extension ProductVariantCompat on ProductVariant {
 )
 class AppDatabase extends _$AppDatabase {
   final bool _seedDemoData;
+  final bool _populateOnCreate;
 
   AppDatabase({bool seedDemoData = false})
       : _seedDemoData = seedDemoData,
+        _populateOnCreate = true,
         super(connect());
-  AppDatabase.forTesting(super.e) : _seedDemoData = false;
+  AppDatabase.forTesting(super.e)
+      : _seedDemoData = false,
+        _populateOnCreate = false;
 
   static const List<String> _legacyDummyProductIds = [
     'sku_wireless_scanner_01',
@@ -86,6 +90,9 @@ class AppDatabase extends _$AppDatabase {
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (Migrator m) async {
           await m.createAll();
+          if (_populateOnCreate) {
+            await _populateInitialStoreData();
+          }
         },
         onUpgrade: (Migrator m, int from, int to) async {
           if (from < 2) {
@@ -278,6 +285,421 @@ class AppDatabase extends _$AppDatabase {
             ..where((t) => t.id.isIn(_legacyDummyOrderIds)))
           .go();
     } catch (_) {}
+  }
+
+  Future<void> _populateInitialStoreData() async {
+    const teeImg =
+        'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=600&q=80';
+    const hoodieImg =
+        'https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=600&q=80';
+    const capImg =
+        'https://images.unsplash.com/photo-1588850561407-ed78c282e89b?auto=format&fit=crop&w=600&q=80';
+    const mugImg =
+        'https://images.unsplash.com/photo-1514228742587-6b1558fcca3d?auto=format&fit=crop&w=600&q=80';
+    const tumblerImg =
+        'https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=600&q=80';
+    const toteImg =
+        'https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=600&q=80';
+
+    await batch((b) {
+      b.insertAllOnConflictUpdate(productsTable, [
+        ProductsTableCompanion.insert(
+          id: 'prod_classic_tee',
+          storeId: const Value('store_default'),
+          title: 'Custom Graphic Tee',
+          category: const Value('Apparel'),
+          description: const Value(
+            'Heavyweight 100% combed ring-spun cotton tee ready for custom chest or back prints.',
+          ),
+          variantLabel: const Value('Size'),
+          price: 24.99,
+          stockCount: 35,
+          isCustomizable: const Value(true),
+          isSynced: const Value(true),
+        ),
+        ProductsTableCompanion.insert(
+          id: 'prod_fleece_hoodie',
+          storeId: const Value('store_default'),
+          title: 'Essential Pullover Hoodie',
+          category: const Value('Apparel'),
+          description: const Value(
+            'Midweight brushed fleece hoodie with double-lined hood and kangaroo pocket.',
+          ),
+          variantLabel: const Value('Size'),
+          price: 54.00,
+          stockCount: 28,
+          isSynced: const Value(true),
+        ),
+        ProductsTableCompanion.insert(
+          id: 'prod_twill_cap',
+          storeId: const Value('store_default'),
+          title: 'Structured Twill Cap',
+          category: const Value('Apparel'),
+          description: const Value(
+            '6-panel chino twill cap with adjustable brass buckle strap.',
+          ),
+          variantLabel: const Value('Fit'),
+          price: 22.50,
+          stockCount: 19,
+          isSynced: const Value(true),
+        ),
+        ProductsTableCompanion.insert(
+          id: 'prod_ceramic_mug',
+          storeId: const Value('store_default'),
+          title: '11oz Ceramic Mug',
+          category: const Value('Drinkware'),
+          description: const Value(
+            'Dishwasher-safe glossy ceramic mug with full-wrap sublimation coating.',
+          ),
+          variantLabel: const Value('Finish'),
+          price: 16.99,
+          stockCount: 29,
+          isCustomizable: const Value(true),
+          isSynced: const Value(true),
+        ),
+        ProductsTableCompanion.insert(
+          id: 'prod_insulated_tumbler',
+          storeId: const Value('store_default'),
+          title: '20oz Insulated Tumbler',
+          category: const Value('Drinkware'),
+          description: const Value(
+            'Double-wall vacuum insulated stainless tumbler with spill-resistant lid.',
+          ),
+          variantLabel: const Value('Color'),
+          price: 29.50,
+          stockCount: 18,
+          isSynced: const Value(true),
+        ),
+        ProductsTableCompanion.insert(
+          id: 'prod_canvas_tote',
+          storeId: const Value('store_default'),
+          title: 'Heavy Canvas Market Tote',
+          category: const Value('Accessories'),
+          description: const Value(
+            '12oz organic cotton canvas tote with reinforced gusset and webbed handles.',
+          ),
+          variantLabel: const Value('Edition'),
+          price: 19.99,
+          stockCount: 24,
+          isSynced: const Value(true),
+        ),
+      ]);
+
+      b.insertAllOnConflictUpdate(productVariants, [
+        ProductVariantsCompanion.insert(
+          id: 'var_tee_s',
+          productId: 'prod_classic_tee',
+          optionValue: 'S',
+          stockCount: 14,
+          minThreshold: const Value(5),
+          sku: 'TEE-BLK-S',
+        ),
+        ProductVariantsCompanion.insert(
+          id: 'var_tee_m',
+          productId: 'prod_classic_tee',
+          optionValue: 'M',
+          stockCount: 3,
+          minThreshold: const Value(5),
+          sku: 'TEE-BLK-M',
+        ),
+        ProductVariantsCompanion.insert(
+          id: 'var_tee_l',
+          productId: 'prod_classic_tee',
+          optionValue: 'L',
+          stockCount: 18,
+          minThreshold: const Value(5),
+          sku: 'TEE-BLK-L',
+        ),
+        ProductVariantsCompanion.insert(
+          id: 'var_tee_xl',
+          productId: 'prod_classic_tee',
+          optionValue: 'XL',
+          stockCount: 0,
+          minThreshold: const Value(5),
+          sku: 'TEE-BLK-XL',
+        ),
+        ProductVariantsCompanion.insert(
+          id: 'var_hoodie_s',
+          productId: 'prod_fleece_hoodie',
+          optionValue: 'S',
+          stockCount: 8,
+          minThreshold: const Value(5),
+          sku: 'HDY-SLT-S',
+        ),
+        ProductVariantsCompanion.insert(
+          id: 'var_hoodie_m',
+          productId: 'prod_fleece_hoodie',
+          optionValue: 'M',
+          stockCount: 12,
+          minThreshold: const Value(5),
+          sku: 'HDY-SLT-M',
+        ),
+        ProductVariantsCompanion.insert(
+          id: 'var_hoodie_l',
+          productId: 'prod_fleece_hoodie',
+          optionValue: 'L',
+          stockCount: 2,
+          minThreshold: const Value(5),
+          sku: 'HDY-SLT-L',
+        ),
+        ProductVariantsCompanion.insert(
+          id: 'var_hoodie_xl',
+          productId: 'prod_fleece_hoodie',
+          optionValue: 'XL',
+          stockCount: 6,
+          minThreshold: const Value(5),
+          sku: 'HDY-SLT-XL',
+        ),
+        ProductVariantsCompanion.insert(
+          id: 'var_cap_std',
+          productId: 'prod_twill_cap',
+          optionValue: 'Standard',
+          stockCount: 15,
+          minThreshold: const Value(5),
+          sku: 'CAP-TWL-STD',
+        ),
+        ProductVariantsCompanion.insert(
+          id: 'var_cap_xl',
+          productId: 'prod_twill_cap',
+          optionValue: 'XL',
+          stockCount: 4,
+          minThreshold: const Value(5),
+          sku: 'CAP-TWL-XL',
+        ),
+        ProductVariantsCompanion.insert(
+          id: 'var_mug_white',
+          productId: 'prod_ceramic_mug',
+          optionValue: 'Matte White',
+          stockCount: 20,
+          minThreshold: const Value(5),
+          sku: 'MUG-11-WHT',
+        ),
+        ProductVariantsCompanion.insert(
+          id: 'var_mug_black',
+          productId: 'prod_ceramic_mug',
+          optionValue: 'Midnight Black',
+          stockCount: 9,
+          minThreshold: const Value(5),
+          sku: 'MUG-11-BLK',
+        ),
+        ProductVariantsCompanion.insert(
+          id: 'var_tumbler_slate',
+          productId: 'prod_insulated_tumbler',
+          optionValue: 'Slate',
+          stockCount: 11,
+          minThreshold: const Value(4),
+          sku: 'TMB-20-SLT',
+        ),
+        ProductVariantsCompanion.insert(
+          id: 'var_tumbler_sand',
+          productId: 'prod_insulated_tumbler',
+          optionValue: 'Sand',
+          stockCount: 7,
+          minThreshold: const Value(4),
+          sku: 'TMB-20-SND',
+        ),
+        ProductVariantsCompanion.insert(
+          id: 'var_tote_natural',
+          productId: 'prod_canvas_tote',
+          optionValue: 'Natural',
+          stockCount: 16,
+          minThreshold: const Value(5),
+          sku: 'TOT-CNV-NAT',
+        ),
+        ProductVariantsCompanion.insert(
+          id: 'var_tote_charcoal',
+          productId: 'prod_canvas_tote',
+          optionValue: 'Charcoal',
+          stockCount: 8,
+          minThreshold: const Value(5),
+          sku: 'TOT-CNV-CHR',
+        ),
+      ]);
+
+      b.insertAllOnConflictUpdate(customizationZones, [
+        CustomizationZonesCompanion.insert(
+          id: 'zone_tee_chest',
+          productId: 'prod_classic_tee',
+          zoneName: 'Left Chest Embroidery',
+          helperText: const Value(
+            'Add a monogram or short team name (max 14 characters).',
+          ),
+          previewImageUrl: const Value(teeImg),
+          displayOrder: const Value(0),
+          allowText: const Value(true),
+          allowImage: const Value(false),
+          allowColor: const Value(true),
+          maxTextLength: const Value(14),
+          extraPrice: const Value(5.00),
+          isRequired: const Value(false),
+        ),
+        CustomizationZonesCompanion.insert(
+          id: 'zone_tee_back',
+          productId: 'prod_classic_tee',
+          zoneName: 'Back Graphic Print',
+          helperText: const Value(
+            'Enter custom back print text or select an accent color.',
+          ),
+          previewImageUrl: const Value(hoodieImg),
+          displayOrder: const Value(1),
+          allowText: const Value(true),
+          allowImage: const Value(true),
+          allowColor: const Value(false),
+          maxTextLength: const Value(30),
+          extraPrice: const Value(8.50),
+          isRequired: const Value(false),
+        ),
+        CustomizationZonesCompanion.insert(
+          id: 'zone_mug_wrap',
+          productId: 'prod_ceramic_mug',
+          zoneName: 'Full-Wrap Print',
+          helperText: const Value(
+            'Custom text or artwork wrapped around the mug.',
+          ),
+          previewImageUrl: const Value(mugImg),
+          displayOrder: const Value(0),
+          allowText: const Value(true),
+          allowImage: const Value(true),
+          allowColor: const Value(true),
+          maxTextLength: const Value(32),
+          extraPrice: const Value(4.50),
+          isRequired: const Value(false),
+        ),
+        CustomizationZonesCompanion.insert(
+          id: 'zone_mug_rim',
+          productId: 'prod_ceramic_mug',
+          zoneName: 'Inner Rim Accent',
+          helperText: const Value(
+            'Pick a glazed accent color for the inner rim.',
+          ),
+          previewImageUrl: const Value(mugImg),
+          displayOrder: const Value(1),
+          allowText: const Value(false),
+          allowImage: const Value(false),
+          allowColor: const Value(true),
+          extraPrice: const Value(2.00),
+          isRequired: const Value(false),
+        ),
+      ]);
+
+      b.insertAllOnConflictUpdate(ordersTable, [
+        OrdersTableCompanion.insert(
+          id: 'ord_init_2001',
+          customerId: 'Maya Lin',
+          status: OrderStatus.pending,
+          deliveryToken: 'QS-482910',
+          totalAmount: 51.48,
+          isSynced: const Value(true),
+        ),
+        OrdersTableCompanion.insert(
+          id: 'ord_init_2002',
+          customerId: 'Carlos Rivera',
+          status: OrderStatus.pending,
+          deliveryToken: 'QS-739204',
+          totalAmount: 76.50,
+          isSynced: const Value(true),
+        ),
+        OrdersTableCompanion.insert(
+          id: 'ord_init_2003',
+          customerId: 'Elena Rostova',
+          status: OrderStatus.delivered,
+          deliveryToken: 'QS-195842',
+          totalAmount: 49.49,
+          isSynced: const Value(true),
+        ),
+      ]);
+
+      b.insertAllOnConflictUpdate(orderItems, [
+        OrderItemsCompanion.insert(
+          id: 'oi_init_2001_1',
+          orderId: 'ord_init_2001',
+          productId: 'prod_ceramic_mug',
+          variantId: const Value('var_mug_white'),
+          optionValue: const Value('Matte White'),
+          productTitle: '11oz Ceramic Mug',
+          unitPrice: 21.49,
+          quantity: 1,
+          customizationsJson: const Value(
+            '[{"zoneId":"zone_mug_wrap","zoneName":"Full-Wrap Print","textValue":"QUICKSTOCK CREW","colorHex":"#311B92","extraPrice":4.5}]',
+          ),
+        ),
+        OrderItemsCompanion.insert(
+          id: 'oi_init_2001_2',
+          orderId: 'ord_init_2001',
+          productId: 'prod_classic_tee',
+          variantId: const Value('var_tee_l'),
+          optionValue: const Value('L'),
+          productTitle: 'Custom Graphic Tee',
+          unitPrice: 29.99,
+          quantity: 1,
+          customizationsJson: const Value(
+            '[{"zoneId":"zone_tee_chest","zoneName":"Left Chest Embroidery","textValue":"MAYA","colorHex":"#1E88E5","extraPrice":5.0}]',
+          ),
+        ),
+        OrderItemsCompanion.insert(
+          id: 'oi_init_2002_1',
+          orderId: 'ord_init_2002',
+          productId: 'prod_fleece_hoodie',
+          variantId: const Value('var_hoodie_m'),
+          optionValue: const Value('M'),
+          productTitle: 'Essential Pullover Hoodie',
+          unitPrice: 54.00,
+          quantity: 1,
+        ),
+        OrderItemsCompanion.insert(
+          id: 'oi_init_2002_2',
+          orderId: 'ord_init_2002',
+          productId: 'prod_twill_cap',
+          variantId: const Value('var_cap_std'),
+          optionValue: const Value('Standard'),
+          productTitle: 'Structured Twill Cap',
+          unitPrice: 22.50,
+          quantity: 1,
+        ),
+        OrderItemsCompanion.insert(
+          id: 'oi_init_2003_1',
+          orderId: 'ord_init_2003',
+          productId: 'prod_insulated_tumbler',
+          variantId: const Value('var_tumbler_slate'),
+          optionValue: const Value('Slate'),
+          productTitle: '20oz Insulated Tumbler',
+          unitPrice: 29.50,
+          quantity: 1,
+        ),
+        OrderItemsCompanion.insert(
+          id: 'oi_init_2003_2',
+          orderId: 'ord_init_2003',
+          productId: 'prod_canvas_tote',
+          variantId: const Value('var_tote_natural'),
+          optionValue: const Value('Natural'),
+          productTitle: 'Heavy Canvas Market Tote',
+          unitPrice: 19.99,
+          quantity: 1,
+        ),
+      ]);
+    });
+
+    await customStatement(
+      'CREATE TABLE IF NOT EXISTS product_media ('
+      'product_id TEXT NOT NULL PRIMARY KEY, '
+      'media_url TEXT NOT NULL, '
+      'media_type TEXT NOT NULL DEFAULT \'image\''
+      ')',
+    );
+    final mediaEntries = <String, String>{
+      'prod_classic_tee': teeImg,
+      'prod_fleece_hoodie': hoodieImg,
+      'prod_twill_cap': capImg,
+      'prod_ceramic_mug': mugImg,
+      'prod_insulated_tumbler': tumblerImg,
+      'prod_canvas_tote': toteImg,
+    };
+    for (final entry in mediaEntries.entries) {
+      await customStatement(
+        'INSERT OR REPLACE INTO product_media (product_id, media_url, media_type) VALUES (?, ?, ?)',
+        [entry.key, entry.value, 'image'],
+      );
+    }
   }
 
   Future<void> _seedInitialCatalogAndOrders() async {
