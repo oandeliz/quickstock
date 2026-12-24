@@ -607,6 +607,14 @@ class AppDatabase extends _$AppDatabase {
           totalAmount: 49.49,
           isSynced: const Value(true),
         ),
+        OrdersTableCompanion.insert(
+          id: 'ord_init_2004',
+          customerId: 'Jordan Vance',
+          status: OrderStatus.outForDelivery,
+          deliveryToken: 'QS-618359',
+          totalAmount: 54.00,
+          isSynced: const Value(true),
+        ),
       ]);
 
       b.insertAllOnConflictUpdate(orderItems, [
@@ -674,6 +682,16 @@ class AppDatabase extends _$AppDatabase {
           optionValue: const Value('Natural'),
           productTitle: 'Heavy Canvas Market Tote',
           unitPrice: 19.99,
+          quantity: 1,
+        ),
+        OrderItemsCompanion.insert(
+          id: 'oi_init_2004_1',
+          orderId: 'ord_init_2004',
+          productId: 'prod_fleece_hoodie',
+          variantId: const Value('var_hoodie_l'),
+          optionValue: const Value('L'),
+          productTitle: 'Essential Pullover Hoodie',
+          unitPrice: 54.00,
           quantity: 1,
         ),
       ]);
