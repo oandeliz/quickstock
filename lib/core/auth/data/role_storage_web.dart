@@ -1,5 +1,7 @@
 import 'dart:js_interop';
 
+bool get isFlutterTest => false;
+
 const String _rolesStorageKey = 'quickstock_saved_roles';
 const String _prefsStorageKey = 'quickstock_user_prefs';
 

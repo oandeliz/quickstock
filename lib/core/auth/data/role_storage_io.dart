@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+bool get isFlutterTest => Platform.environment.containsKey('FLUTTER_TEST');
+
 const String _fileName = 'quickstock_saved_roles.json';
 const String _prefsFileName = 'quickstock_user_prefs.json';
 

@@ -1,11 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quickstock/core/auth/data/auth_repository.dart';
+import 'package:quickstock/core/auth/data/role_storage.dart';
 import 'package:quickstock/core/auth/domain/user_role.dart';
 import 'package:quickstock/core/l10n/app_localizations.dart';
 import 'package:quickstock/features/admin/presentation/screens/admin_dashboard_screen.dart';
 import 'package:quickstock/features/customer/presentation/screens/customer_storefront_screen.dart';
 import 'package:quickstock/features/delivery/presentation/screens/driver_dashboard_screen.dart';
+import 'package:quickstock/features/navigation/presentation/screens/dev_role_shell.dart';
 import 'package:quickstock/features/warehouse/presentation/screens/worker_floor_screen.dart';
 
 /// Reactive root gatekeeper that observes [authStateProvider] and renders
@@ -18,8 +21,15 @@ class AuthGatekeeper extends ConsumerStatefulWidget {
 }
 
 class _AuthGatekeeperState extends ConsumerState<AuthGatekeeper> {
+  static const bool _enableRoleSwitcher =
+      bool.fromEnvironment('ENABLE_ROLE_SWITCHER');
+
   @override
   Widget build(BuildContext context) {
+    if ((kDebugMode || _enableRoleSwitcher) && !isFlutterTest) {
+      return const DevRoleShell();
+    }
+
     final s = ref.watch(appStringsProvider);
     final authState = ref.watch(authStateProvider);
 
